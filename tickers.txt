@@ -22,7 +22,7 @@ ITC.NS
 NESTLEIND.NS
 # --- Auto ---
 MARUTI.NS
-TATAMOTORS.NS
+# TMPV.NS excluded: Tata Motors demerged 2025-10-14 and Yahoo history is not adjusted (fake -40% day)
 BAJAJ-AUTO.NS
 # --- Pharma ---
 SUNPHARMA.NS

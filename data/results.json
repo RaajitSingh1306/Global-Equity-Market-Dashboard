@@ -1,0 +1,398 @@
+{
+  "run": {
+    "run_utc": "2026-11-29T10:22:28+00:00",
+    "hist_start_min": "2023-11-28",
+    "hist_end_max": "2026-11-27",
+    "history_period": "3y",
+    "n_symbols": 37,
+    "n_ok": 37,
+    "failed": [],
+    "inr_per_usd": 92.98999786376953,
+    "risk_free_rate": 0.065,
+    "versions": {
+      "python": "3.15.2",
+      "pandas": "3.1.1",
+      "numpy": "2.5.5",
+      "yfinance": "1.8.0"
+    }
+  },
+  "universe": {
+    "n_ok": 37,
+    "by_country": {
+      "India": 24,
+      "United States": 13
+    },
+    "n_sectors": 9,
+    "sector_sizes": {
+      "Technology": 8,
+      "Financial Services": 8,
+      "Healthcare": 5,
+      "Energy": 4,
+      "Consumer Defensive": 3,
+      "Consumer Cyclical": 3,
+      "Utilities": 2,
+      "Basic Materials": 2,
+      "Communication Services": 2
+    }
+  },
+  "CAGR": {
+    "highest": [
+      [
+        "NVDA",
+        46.73
+      ],
+      [
+        "GS",
+        37.07
+      ],
+      [
+        "JPM",
+        30.9
+      ],
+      [
+        "SBIN",
+        28.13
+      ],
+      [
+        "GOOGL",
+        26.5
+      ]
+    ],
+    "lowest": [
+      [
+        "TCS",
+        -6.58
+      ],
+      [
+        "ITC",
+        -6.57
+      ],
+      [
+        "INFY",
+        -3.96
+      ],
+      [
+        "HINDUNILVR",
+        -3.64
+      ],
+      [
+        "WIPRO",
+        1.54
+      ]
+    ],
+    "median_all": 12.11,
+    "by_country": {
+      "India": {
+        "n": 24,
+        "mean": 9.28,
+        "median": 10.37
+      },
+      "United States": {
+        "n": 13,
+        "mean": 23.48,
+        "median": 23.29
+      }
+    }
+  },
+  "Sharpe": {
+    "highest": [
+      [
+        "JPM",
+        0.87
+      ],
+      [
+        "JNJ",
+        0.86
+      ],
+      [
+        "GS",
+        0.83
+      ],
+      [
+        "SBIN",
+        0.76
+      ],
+      [
+        "ICICIBANK",
+        0.64
+      ]
+    ],
+    "lowest": [
+      [
+        "ITC",
+        -0.68
+      ],
+      [
+        "TCS",
+        -0.55
+      ],
+      [
+        "HINDUNILVR",
+        -0.49
+      ],
+      [
+        "INFY",
+        -0.39
+      ],
+      [
+        "WIPRO",
+        -0.18
+      ]
+    ],
+    "median_all": 0.17,
+    "by_country": {
+      "India": {
+        "n": 24,
+        "mean": 0.09,
+        "median": 0.14
+      },
+      "United States": {
+        "n": 13,
+        "mean": 0.49,
+        "median": 0.53
+      }
+    }
+  },
+  "Max_Drawdown": {
+    "highest": [
+      [
+        "JNJ",
+        -14.45
+      ],
+      [
+        "JSWSTEEL",
+        -14.95
+      ],
+      [
+        "ICICIBANK",
+        -18.37
+      ],
+      [
+        "SUNPHARMA",
+        -19.13
+      ],
+      [
+        "XOM",
+        -20.11
+      ]
+    ],
+    "lowest": [
+      [
+        "TSLA",
+        -53.77
+      ],
+      [
+        "TCS",
+        -53.39
+      ],
+      [
+        "INFY",
+        -48.17
+      ],
+      [
+        "WIPRO",
+        -48.01
+      ],
+      [
+        "NVDA",
+        -47.53
+      ]
+    ],
+    "median_all": -31.03,
+    "by_country": {
+      "India": {
+        "n": 24,
+        "mean": -32.08,
+        "median": -30.62
+      },
+      "United States": {
+        "n": 13,
+        "mean": -31.13,
+        "median": -31.03
+      }
+    }
+  },
+  "Ann_Vol": {
+    "highest": [
+      [
+        "TSLA",
+        58.12
+      ],
+      [
+        "NVDA",
+        50.76
+      ],
+      [
+        "META",
+        38.8
+      ],
+      [
+        "GOOGL",
+        31.53
+      ],
+      [
+        "GS",
+        30.43
+      ]
+    ],
+    "lowest": [
+      [
+        "JNJ",
+        18.87
+      ],
+      [
+        "SUNPHARMA",
+        19.72
+      ],
+      [
+        "ITC",
+        19.75
+      ],
+      [
+        "ICICIBANK",
+        19.97
+      ],
+      [
+        "HINDUNILVR",
+        21.1
+      ]
+    ],
+    "median_all": 24.67,
+    "by_country": {
+      "India": {
+        "n": 24,
+        "mean": 24.11,
+        "median": 24.47
+      },
+      "United States": {
+        "n": 13,
+        "mean": 30.83,
+        "median": 26.45
+      }
+    }
+  },
+  "ChangePct_1d": {
+    "gainers": [
+      [
+        "TSLA",
+        5.22
+      ],
+      [
+        "META",
+        3.13
+      ],
+      [
+        "JPM",
+        1.96
+      ],
+      [
+        "GS",
+        1.48
+      ],
+      [
+        "JSWSTEEL",
+        1.4
+      ]
+    ],
+    "losers": [
+      [
+        "BAJAJ-AUTO",
+        -3.36
+      ],
+      [
+        "HCLTECH",
+        -3.03
+      ],
+      [
+        "INFY",
+        -2.68
+      ],
+      [
+        "TCS",
+        -2.57
+      ],
+      [
+        "WIPRO",
+        -2.26
+      ]
+    ],
+    "min": -3.36,
+    "max": 5.22,
+    "q25": -1.12,
+    "q75": 0.71
+  },
+  "market_cap_usd": {
+    "total_bn": 23743.04,
+    "india_share_pct": 5.67,
+    "largest": [
+      [
+        "AAPL",
+        5210.37
+      ],
+      [
+        "MSFT",
+        3660.0
+      ],
+      [
+        "NVDA",
+        3633.88
+      ]
+    ]
+  },
+  "sectors": [
+    {
+      "sector": "Basic Materials",
+      "n": 2,
+      "mean_cagr": 15.5,
+      "mean_sharpe": 0.31
+    },
+    {
+      "sector": "Communication Services",
+      "n": 2,
+      "mean_cagr": 24.89,
+      "mean_sharpe": 0.46
+    },
+    {
+      "sector": "Consumer Cyclical",
+      "n": 3,
+      "mean_cagr": 16.77,
+      "mean_sharpe": 0.29
+    },
+    {
+      "sector": "Consumer Defensive",
+      "n": 3,
+      "mean_cagr": -2.14,
+      "mean_sharpe": -0.43
+    },
+    {
+      "sector": "Energy",
+      "n": 4,
+      "mean_cagr": 13.37,
+      "mean_sharpe": 0.25
+    },
+    {
+      "sector": "Financial Services",
+      "n": 8,
+      "mean_cagr": 20.91,
+      "mean_sharpe": 0.5
+    },
+    {
+      "sector": "Healthcare",
+      "n": 5,
+      "mean_cagr": 12.71,
+      "mean_sharpe": 0.28
+    },
+    {
+      "sector": "Technology",
+      "n": 8,
+      "mean_cagr": 12.04,
+      "mean_sharpe": 0.07
+    },
+    {
+      "sector": "Utilities",
+      "n": 2,
+      "mean_cagr": 11.21,
+      "mean_sharpe": 0.17
+    }
+  ]
+}

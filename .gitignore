@@ -14,12 +14,10 @@ venv/
 env/
 .env
 
-# Data (generated — do not commit live market data)
-data/
-*.csv
+# Logs (data/ and dashboard.pbix are tracked on purpose)
+*.log
 
-# Power BI (binary — optional to track; remove line to include)
-*.pbix
+# Power BI report is tracked
 
 # OS
 .DS_Store

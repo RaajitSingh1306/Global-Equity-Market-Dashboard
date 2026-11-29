@@ -10,6 +10,7 @@ Run:
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -60,6 +61,15 @@ HEATMAP_COLORS = [
     [1.00, "#27ae60"],
 ]
 BAR_COLOR_SCALE = ["#c0392b", "#f39c12", "#27ae60"]
+REV_COLORS = [[round(1 - p, 2), c] for p, c in HEATMAP_COLORS[::-1]]
+# label: (column, diverging around 0, higher is worse, text suffix)
+METRICS = {
+    "Daily change %": ("ChangePct", True, False, "%"),
+    "3Y CAGR %": ("CAGR", True, False, "%"),
+    "Sharpe": ("Sharpe", True, False, ""),
+    "Max drawdown %": ("Max_Drawdown", False, False, "%"),
+    "Ann. volatility %": ("Ann_Vol", False, True, "%"),
+}
 TRANSPARENT     = "rgba(0,0,0,0)"
 GRID_COLOR      = "rgba(128,128,128,0.15)"
 
@@ -72,9 +82,28 @@ def load_data() -> pd.DataFrame:
     if not DATA_PATH.exists():
         return pd.DataFrame()
     df = pd.read_csv(DATA_PATH)
-    df["MarketCapB"] = pd.to_numeric(df["MarketCap"], errors="coerce") / 1e9
+    if "MarketCapUSD" not in df.columns:
+        return pd.DataFrame()  # CSV from an older version: regenerate with main.py
+    if "Status" in df.columns:
+        df = df[df["Status"] == "ok"].copy()
+    df["MarketCapB"] = pd.to_numeric(df["MarketCapUSD"], errors="coerce") / 1e9
     df["AbsChange"]  = df["ChangePct"].abs()
     return df
+
+
+@st.cache_data(ttl=300)
+def load_meta_line() -> str:
+    p = DATA_PATH.with_name("run_meta.json")
+    if not p.exists():
+        return "No run_meta.json - data date range unknown. Run python main.py."
+    m = json.loads(p.read_text(encoding="utf-8"))
+    fx = m.get("inr_per_usd")
+    fx_txt = (" | USD/INR %.2f" % fx) if fx else ""
+    return "Price history %s to %s | run %s UTC%s | %d of %d tickers with data" % (
+        m.get("hist_start_min"), m.get("hist_end_max"),
+        str(m.get("run_utc", ""))[:16].replace("T", " "), fx_txt,
+        m.get("n_ok", 0), m.get("n_symbols", 0),
+    )
 
 
 df = load_data()
@@ -85,9 +114,11 @@ df = load_data()
 st.title("📊 Global Market Heatmap")
 st.caption("Risk · Return · Sector · Size — Indian & US equities")
 
+st.caption(load_meta_line())
+
 if df.empty:
     st.error(
-        "No data found. Run `python main.py` first to generate `data/heatmap_data.csv`."
+        "No usable data. Run `python main.py` to (re)generate `data/heatmap_data.csv` and `data/run_meta.json`."
     )
     st.stop()
 
@@ -108,6 +139,9 @@ min_mcap    = st.sidebar.slider(
     value=0.0,
     step=10.0,
 )
+
+color_metric = st.sidebar.selectbox("Treemap colour", list(METRICS), key="metric")
+st.sidebar.caption("CAGR, Sharpe, drawdown and volatility are in local currency. Market cap is in USD.")
 
 fdf = df.copy()
 if sel_country != "All":
@@ -160,22 +194,28 @@ col_left, col_right = st.columns([3, 2], gap="large")
 # ── Treemap ──────────────────────────────────────────────────────────────────
 with col_left:
     st.subheader("Sector Heatmap")
-    st.caption("Tile size = Market Cap  ·  Colour = Daily % Change")
+    st.caption("Tile size = Market Cap (USD)  ·  Colour = " + color_metric)
 
-    hm_df = fdf.dropna(subset=["MarketCapB", "ChangePct", "Sector"])
+    mcol, diverging, higher_worse, msuffix = METRICS[color_metric]
+    hm_df = fdf.dropna(subset=["MarketCapB", mcol, "Sector"]).assign(ColorVal=lambda x: x[mcol])
     if hm_df.empty:
         st.info("No data for treemap with current filters.")
     else:
-        color_bound = max(abs(hm_df["ChangePct"].min()), abs(hm_df["ChangePct"].max()), 2.0)
+        lo, hi = (float(v) for v in np.percentile(hm_df[mcol], [5, 95]))
+        if diverging:
+            bound = max(abs(lo), abs(hi), 1e-9)
+            color_range = [-bound, bound]
+        else:
+            color_range = [lo, hi if hi > lo else lo + 1e-9]
         fig_tree = px.treemap(
             hm_df,
             path=[px.Constant("Market"), "Country", "Sector", "Ticker"],
             values="MarketCapB",
-            color="ChangePct",
-            color_continuous_scale=HEATMAP_COLORS,
-            color_continuous_midpoint=0,
-            range_color=[-color_bound, color_bound],
-            custom_data=["Ticker", "Sector", "ChangePct", "MarketCapB", "CAGR", "Sharpe"],
+            color="ColorVal",
+            color_continuous_scale=REV_COLORS if higher_worse else HEATMAP_COLORS,
+            color_continuous_midpoint=0 if diverging else None,
+            range_color=color_range,
+            custom_data=["Ticker", "Sector", "ChangePct", "MarketCapB", "CAGR", "Sharpe", "ColorVal"],
         )
         fig_tree.update_traces(
             hovertemplate=(
@@ -187,16 +227,16 @@ with col_left:
                 "Sharpe: %{customdata[5]:.2f}"
                 "<extra></extra>"
             ),
-            texttemplate="<b>%{label}</b><br>%{customdata[2]:+.1f}%",
+            texttemplate="<b>%{label}</b><br>%{customdata[6]:+.1f}" + msuffix,
         )
         fig_tree.update_layout(
             margin=dict(t=0, l=0, r=0, b=0),
             height=460,
-            coloraxis_colorbar=dict(title="Change %", tickformat="+.1f", thickness=12, len=0.6),
+            coloraxis_colorbar=dict(title=color_metric, tickformat=".1f", thickness=12, len=0.6),
             paper_bgcolor=TRANSPARENT,
             plot_bgcolor=TRANSPARENT,
         )
-        st.plotly_chart(fig_tree, use_container_width=True)
+        st.plotly_chart(fig_tree, width="stretch")
 
 # ── Risk-Return scatter ───────────────────────────────────────────────────────
 with col_right:
@@ -263,7 +303,7 @@ with col_right:
         )
         fig_sc.update_xaxes(showgrid=True, gridcolor=GRID_COLOR)
         fig_sc.update_yaxes(showgrid=True, gridcolor=GRID_COLOR)
-        st.plotly_chart(fig_sc, use_container_width=True)
+        st.plotly_chart(fig_sc, width="stretch")
 
 st.divider()
 
@@ -299,7 +339,7 @@ def _horizontal_bar(df_in: pd.DataFrame, x_col: str, title: str, x_label: str) -
         plot_bgcolor=TRANSPARENT,
     )
     fig.update_xaxes(showgrid=True, gridcolor=GRID_COLOR)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 with col_b1:
@@ -315,18 +355,31 @@ st.divider()
 # ---------------------------------------------------------------------------
 # Data table
 # ---------------------------------------------------------------------------
+st.subheader("Top Movers (1-day)")
+mv = fdf.dropna(subset=["ChangePct"])
+mv_cols = ["Ticker", "Country", "ChangePct"]
+col_g, col_l = st.columns(2, gap="large")
+with col_g:
+    st.caption("Gainers")
+    st.dataframe(mv.nlargest(5, "ChangePct")[mv_cols].reset_index(drop=True), hide_index=True)
+with col_l:
+    st.caption("Losers")
+    st.dataframe(mv.nsmallest(5, "ChangePct")[mv_cols].reset_index(drop=True), hide_index=True)
+
+st.divider()
+
 st.subheader("Stock Data Table")
 
 DISPLAY_COLS = [
     "Ticker", "Name", "Sector", "Country",
-    "CurrentPrice", "ChangePct", "MarketCapB",
-    "CAGR", "Sharpe", "Max_Drawdown", "Avg_Vol_30d",
+    "Currency", "CurrentPrice", "ChangePct", "MarketCapB",
+    "CAGR", "Sharpe", "Max_Drawdown", "Ann_Vol", "Avg_Vol_30d",
 ]
 show_cols = [c for c in DISPLAY_COLS if c in fdf.columns]
 table_df  = (
     fdf[show_cols]
     .copy()
-    .rename(columns={"MarketCapB": "MktCap (B)"})
+    .rename(columns={"MarketCapB": "MktCap (B USD)"})
     .sort_values("CAGR", ascending=False)
     .reset_index(drop=True)
 )
@@ -334,10 +387,11 @@ table_df  = (
 fmt = {
     "CurrentPrice": "{:.2f}",
     "ChangePct":    "{:+.2f}%",
-    "MktCap (B)":  "{:.1f}",
+    "MktCap (B USD)": "{:.1f}",
     "CAGR":        "{:.1f}%",
     "Sharpe":      "{:.2f}",
     "Max_Drawdown":"{:.1f}%",
+    "Ann_Vol":     "{:.1f}%",
 }
 active_fmt = {k: v for k, v in fmt.items() if k in table_df.columns}
 
@@ -352,4 +406,4 @@ styled = (
                          cmap="RdYlGn", vmin=-5, vmax=5)
 )
 
-st.dataframe(styled, use_container_width=True, height=420)
+st.dataframe(styled, width="stretch", height=420)
