@@ -148,7 +148,8 @@ if sel_country != "All":
     fdf = fdf[fdf["Country"] == sel_country]
 if sel_sectors:
     fdf = fdf[fdf["Sector"].isin(sel_sectors)]
-fdf = fdf[fdf["MarketCapB"] >= min_mcap]
+if min_mcap > 0:
+    fdf = fdf[fdf["MarketCapB"] >= min_mcap]
 
 st.sidebar.markdown(f"**{len(fdf)} stocks** selected")
 

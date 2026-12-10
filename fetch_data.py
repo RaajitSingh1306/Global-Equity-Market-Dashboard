@@ -115,17 +115,19 @@ def _fetch_one(symbol: str) -> dict:
             ticker = yf.Ticker(symbol)
             info   = ticker.info or {}
 
-            prev  = info.get("previousClose") or 0
-            curr  = info.get("currentPrice") or info.get("regularMarketPrice") or 0
-            chg   = round((curr - prev) / prev * 100, 2) if prev else None
-
             hist   = ticker.history(period=HISTORY_PERIOD, interval=HISTORY_INTERVAL)
             prices = hist["Close"] if not hist.empty else pd.Series(dtype=float)
             kpis   = compute_kpis(prices)
 
+            prev = info.get("previousClose") or (float(prices.iloc[-2]) if len(prices) >= 2 else 0)
+            curr = info.get("currentPrice") or info.get("regularMarketPrice") or (float(prices.iloc[-1]) if len(prices) >= 1 else 0)
+            chg  = round((curr - prev) / prev * 100, 2) if prev else None
+
             avg_vol: int | None = None
             if "Volume" in hist.columns and len(hist) >= VOL_WINDOW:
-                avg_vol = int(hist["Volume"].tail(VOL_WINDOW).mean())
+                mean_vol = hist["Volume"].tail(VOL_WINDOW).mean()
+                if pd.notna(mean_vol):
+                    avg_vol = int(mean_vol)
 
             country_raw = info.get("country") or ("India" if symbol.endswith(".NS") else "United States")
             country = (

@@ -101,7 +101,11 @@ Rf is one constant (its value is in the Results header), applied to both markets
 
 ## Run it
 
-```
+```bash
+git clone https://github.com/RaajitSingh1306/Global-Equity-Market-Dashboard.git
+cd Global-Equity-Market-Dashboard
+python -m venv venv
+# Linux / macOS: source venv/bin/activate | Windows (PowerShell): .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python main.py --no-pbix        # fetch data -> data/heatmap_data.csv, data/run_meta.json
 python make_results.py          # -> data/results.json
