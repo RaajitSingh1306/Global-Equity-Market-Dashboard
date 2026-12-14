@@ -1,4 +1,4 @@
-# build_readme.py - refreshes the generated Results block in Readme.md from data/results.json
+# build_readme.py - refreshes the generated Results block in README.md from data/results.json
 # Usage (project root):  python build_readme.py
 import json
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 
 START = "<!-- RESULTS:START -->"
 END = "<!-- RESULTS:END -->"
-README = Path("Readme.md")
+README = Path("README.md")
 RESULTS = Path("data") / "results.json"
 
 
@@ -97,12 +97,12 @@ def block(r):
 
 def main(check_only: bool = False) -> int:
     if not README.exists() or not RESULTS.exists():
-        print("MISSING     Readme.md or data/results.json (run python make_results.py first)")
+        print("MISSING     README.md or data/results.json (run python make_results.py first)")
         return 1
     with open(README, encoding="utf-8", newline="") as fh:
         text = fh.read()
     if text.count(START) != 1 or text.count(END) != 1:
-        print("MISSING     results markers in Readme.md (expected exactly one START and one END)")
+        print("MISSING     results markers in README.md (expected exactly one START and one END)")
         return 1
     eol = "\r\n" if "\r\n" in text else "\n"
     r = json.loads(RESULTS.read_text(encoding="utf-8"))
@@ -112,16 +112,16 @@ def main(check_only: bool = False) -> int:
     new = head + eol + eol + body + eol + eol + tail
     if check_only:
         if new != text:
-            print("FAIL        Readme.md Results block is out of sync with data/results.json")
+            print("FAIL        README.md Results block is out of sync with data/results.json")
             return 1
-        print("PASS        Readme.md Results block matches data/results.json")
+        print("PASS        README.md Results block matches data/results.json")
         return 0
     if new == text:
         print("ALREADY     Results block is up to date")
         return 0
     with open(README, "w", encoding="utf-8", newline="") as fh:
         fh.write(new)
-    print("PATCHED     Results block in Readme.md")
+    print("PATCHED     Results block in README.md")
     return 0
 
 

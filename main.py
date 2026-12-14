@@ -4,9 +4,9 @@ main.py
 Pipeline entry point for P4: Global Equity Market Dashboard.
 
 Usage:
-    python main.py              # headless default: fetch data + regenerate results.json & Readme.md
+    python main.py              # headless default: fetch data + regenerate results.json & README.md
     python main.py --open-pbix  # also open dashboard.pbix in Power BI Desktop
-    python main.py --check      # offline check that data/results.json & Readme.md are in sync
+    python main.py --check      # offline check that data/results.json & README.md are in sync
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Offline verification that data/heatmap_data.csv, data/results.json, and Readme.md match.",
+        help="Offline verification that data/heatmap_data.csv, data/results.json, and README.md match.",
     )
     return parser.parse_args()
 
@@ -84,7 +84,7 @@ def main() -> int:
     log.info("[2/3] Recomputing data/results.json …")
     make_results.main()
 
-    log.info("[3/3] Refreshing Readme.md Results section …")
+    log.info("[3/3] Refreshing README.md Results section …")
     rc = build_readme.main(check_only=False)
     if rc != 0:
         return rc
@@ -93,7 +93,7 @@ def main() -> int:
         log.info("Opening Power BI dashboard …")
         open_pbix(PBIX_PATH)
 
-    log.info("Pipeline complete. CSV, results.json, and Readme.md updated.")
+    log.info("Pipeline complete. CSV, results.json, and README.md updated.")
     return 0
 
 

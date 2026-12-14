@@ -59,7 +59,7 @@ Market cap is converted to USD with the Yahoo `INR=X` rate fetched in the same r
 | Metric | Definition |
 |---|---|
 | CAGR | (last close / first close) ^ (1 / years) - 1, with years = calendar days between first and last bar / 365.25 |
-| Sharpe | (mean simple daily return - Rf_ccy / 252) / std(simple daily return) * sqrt(252), matching `Finance_KPI` |
+| Sharpe | (mean simple daily return - Rf_ccy / 252) / std(simple daily return) * sqrt(252), matching [Finance_KPI](https://github.com/RaajitSingh1306/Finance_Kpi) |
 | Annualised volatility | std(simple daily return) * sqrt(252) |
 | Max drawdown | minimum over time of (close / running maximum close - 1) |
 | Avg volume (30d) | mean volume of the last 30 trading bars |
@@ -87,7 +87,7 @@ Market cap is converted to USD with the Yahoo `INR=X` rate fetched in the same r
 - **Market cap currencies:** Indian market caps arrive in INR and were plotted next to US caps in USD, so India dominated the treemap. They are now converted to USD, and the run aborts if the rate is missing.
 - **Max drawdown:** it was computed by compounding (1 + log return), which overstates losses on volatile stocks. It is now computed on prices.
 - **CAGR years:** it used bar count / 252. It now uses calendar days / 365.25, so NSE and US trading calendars are treated the same.
-- **Silent failures:** a failed or empty ticker used to disappear. Every row now has a Status (`ok`, `no_data`, `error`) and the run logs which symbols had no data.
+- **Silent failures:** a failed or empty ticker used to disappear. Every row now has a Status (`ok`, `no_data`, `error`, `quarantined_jump`) and the run logs which symbols had no data.
 - **Demerger:** Tata Motors demerged (around 2025-10-14). Yahoo's history for its new symbol (`TMPV.NS`) is not adjusted for that, so the demerger date appeared as a huge one-day crash and distorted every metric. The symbol is excluded in `tickers.txt`, with the reason.
 
 ## Limitations
@@ -96,16 +96,16 @@ Market cap is converted to USD with the Yahoo `INR=X` rate fetched in the same r
 - Static currency risk-free proxies (`6.5%` INR, `4.25%` USD) rather than time-varying daily sovereign yield curves.
 - Local-currency returns, no FX adjustment.
 - Yahoo data can contain unadjusted corporate actions (see the demerger above); series with `|log(P_t/P_{t-1})| > 0.45` are automatically quarantined (`Status = quarantined_jump`) and `> 0.25` logged in `run_meta.json`.
-- Snapshot, not streaming: values are as of the run (or when `Fetch Latest Yahoo Data` is clicked in the Streamlit sidebar).
+- Snapshot, not streaming: values are as of the run (or when `Fetch Latest Yahoo Data` or `Reload Cached CSV` is clicked in the Streamlit sidebar).
 - A 3-year window only, with no out-of-sample or statistical testing.
 
 ## Claim Table
 
 | Claim | Evidence file | Caveat |
 |---|---|---|
-| Simple-return Sharpe & volatility aligned with `Finance_KPI`, using currency-matched risk-free rates (`6.5%` INR, `4.25%` USD) | `fetch_data.py`, `tests/test_heatmap.py`, `data/run_meta.json` | Local-currency returns; static sovereign yield proxies |
+| Simple-return Sharpe & volatility aligned with [Finance_KPI](https://github.com/RaajitSingh1306/Finance_Kpi), using currency-matched risk-free rates (`6.5%` INR, `4.25%` USD) | `fetch_data.py`, `tests/test_heatmap.py`, `data/run_meta.json` | Local-currency returns; static sovereign yield proxies |
 | All 37 symbols (`24` India, `13` US) convert INR market caps to USD via live `INR=X` and sync every README metric from JSON | `data/heatmap_data.csv`, `data/results.json`, `build_readme.py` | Hand-picked large-cap universe (`tickers.txt`), not an index |
-| Headless default CLI (`python main.py`) chains fetch -> `results.json` -> `Readme.md`, with offline `--check` verified in CI | `main.py`, `.github/workflows/ci.yml` | Opt-in `--open-pbix` launches Power BI Desktop locally |
+| Headless default CLI (`python main.py`) chains fetch -> `results.json` -> `README.md`, with offline `--check` verified in CI | `main.py`, `.github/workflows/ci.yml` | Opt-in `--open-pbix` launches Power BI Desktop locally |
 
 ## Run it
 
@@ -115,7 +115,7 @@ cd Global-Equity-Market-Dashboard
 python -m venv venv
 # Linux / macOS: source venv/bin/activate | Windows (PowerShell): .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python main.py                  # headless default: fetch -> data/heatmap_data.csv, data/results.json, Readme.md
+python main.py                  # headless default: fetch -> data/heatmap_data.csv, data/results.json, README.md
 python main.py --check          # offline verification (seconds)
 python -m pytest -q
 streamlit run dashboard_streamlit.py
@@ -135,3 +135,15 @@ With uv, prefix each command with `uv run`. Pass `python main.py --open-pbix` on
 | `build_readme.py` | Writes the Results section of this file from `data/results.json` |
 | `dashboard.pbix` | Power BI starter file (one matrix) |
 | `data/` | `heatmap_data.csv`, `run_meta.json`, `results.json` from the latest run |
+| `tests/test_heatmap.py` | 4 offline unit & sync tests (Sharpe, jump guard, CLI default, README parity) |
+| `.github/workflows/ci.yml` | GitHub Actions CI running `python main.py --check && python -m pytest -q` |
+| `fresh_clone_test.sh` | Fresh-clone verification script |
+| `requirements.txt`, `LICENSE` | Python dependencies and MIT license |
+
+## Testing & CI
+
+`tests/test_heatmap.py` runs 4 offline tests covering per-currency simple-return Sharpe parity with `Finance_KPI`, the corporate-action jump guard (`quarantined_jump`), the headless CLI default, and `build_readme.py --check` sync. Both `.github/workflows/ci.yml` and `fresh_clone_test.sh` run `python main.py --check && python -m pytest -q`.
+
+## License
+
+[MIT License](LICENSE)
