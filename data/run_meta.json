@@ -1,13 +1,20 @@
 {
-  "run_utc": "2026-11-29T10:22:28+00:00",
-  "hist_start_min": "2023-11-28",
-  "hist_end_max": "2026-11-27",
+  "run_utc": "2026-12-13T15:52:08+00:00",
+  "hist_start_min": "2023-12-11",
+  "hist_end_max": "2026-12-11",
   "history_period": "3y",
+  "return_basis": "simple_daily_pct_change",
   "n_symbols": 37,
   "n_ok": 37,
   "failed": [],
-  "inr_per_usd": 92.98999786376953,
-  "risk_free_rate": 0.065,
+  "jump_warnings_gt_25pct_log": [
+    "NVDA"
+  ],
+  "inr_per_usd": 92.41999816894531,
+  "risk_free_rate_by_currency": {
+    "INR": 0.065,
+    "USD": 0.0425
+  },
   "versions": {
     "python": "3.15.2",
     "pandas": "3.1.1",

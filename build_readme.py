@@ -23,11 +23,16 @@ def block(r):
     u = r["universe"]
     v = run.get("versions", {})
     countries = ", ".join("%d %s" % (n, c) for c, n in u["by_country"].items())
-    rf = run.get("risk_free_rate")
+    rf_map = run.get("risk_free_rate_by_currency")
+    if isinstance(rf_map, dict):
+        rf_str = "%.1f%% INR / %.2f%% USD" % (100 * rf_map.get("INR", 0.065), 100 * rf_map.get("USD", 0.0425))
+    else:
+        rf = run.get("risk_free_rate")
+        rf_str = "n/a" if rf is None else "%.1f%%" % (100 * rf)
     out = []
     out.append(
         "Run %s UTC | price history %s to %s | %d of %d symbols with data (%s) | "
-        "risk-free rate %s%% | USD/INR %s (market cap only)"
+        "risk-free rate %s | USD/INR %s (market cap only)"
         % (
             str(run.get("run_utc", ""))[:16].replace("T", " "),
             run.get("hist_start_min"),
@@ -35,7 +40,7 @@ def block(r):
             run.get("n_ok", 0),
             run.get("n_symbols", 0),
             countries,
-            "n/a" if rf is None else "%.1f" % (100 * rf),
+            rf_str,
             num(run.get("inr_per_usd")),
         )
     )
@@ -90,28 +95,35 @@ def block(r):
     return "\n".join(out)
 
 
-def main():
+def main(check_only: bool = False) -> int:
     if not README.exists() or not RESULTS.exists():
         print("MISSING     Readme.md or data/results.json (run python make_results.py first)")
-        sys.exit(1)
+        return 1
     with open(README, encoding="utf-8", newline="") as fh:
         text = fh.read()
     if text.count(START) != 1 or text.count(END) != 1:
         print("MISSING     results markers in Readme.md (expected exactly one START and one END)")
-        sys.exit(1)
+        return 1
     eol = "\r\n" if "\r\n" in text else "\n"
     r = json.loads(RESULTS.read_text(encoding="utf-8"))
     body = block(r).replace("\n", eol)
     head = text[: text.index(START) + len(START)]
     tail = text[text.index(END):]
     new = head + eol + eol + body + eol + eol + tail
+    if check_only:
+        if new != text:
+            print("FAIL        Readme.md Results block is out of sync with data/results.json")
+            return 1
+        print("PASS        Readme.md Results block matches data/results.json")
+        return 0
     if new == text:
         print("ALREADY     Results block is up to date")
-        return
+        return 0
     with open(README, "w", encoding="utf-8", newline="") as fh:
         fh.write(new)
     print("PATCHED     Results block in Readme.md")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(check_only="--check" in sys.argv))

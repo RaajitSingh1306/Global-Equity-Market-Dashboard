@@ -153,9 +153,22 @@ if min_mcap > 0:
 
 st.sidebar.markdown(f"**{len(fdf)} stocks** selected")
 
-if st.sidebar.button("🔄 Refresh Data"):
+if st.sidebar.button("🔄 Reload Cached CSV"):
     st.cache_data.clear()
     st.rerun()
+
+if st.sidebar.button("🌐 Fetch Latest Yahoo Data"):
+    with st.sidebar:
+        with st.spinner("Fetching 37 equities & FX from Yahoo Finance …"):
+            try:
+                from fetch_data import fetch
+                import make_results
+                fetch()
+                make_results.main()
+                st.cache_data.clear()
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Live refresh failed: {exc}")
 
 # ---------------------------------------------------------------------------
 # KPI row

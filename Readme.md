@@ -8,34 +8,34 @@ Educational project, not investment advice. The results describe only the stocks
 
 <!-- RESULTS:START -->
 
-Run 2026-11-29 10:22 UTC | price history 2023-11-28 to 2026-11-27 | 37 of 37 symbols with data (24 India, 13 United States) | risk-free rate 6.5% | USD/INR 92.99 (market cap only)
+Run 2026-12-13 15:52 UTC | price history 2023-12-11 to 2026-12-11 | 37 of 37 symbols with data (24 India, 13 United States) | risk-free rate 6.5% INR / 4.25% USD | USD/INR 92.42 (market cap only)
 
 Python 3.15.2, pandas 3.1.1, numpy 2.5.5, yfinance 1.8.0
 
 | Metric | Highest 3 | Lowest 3 | Median India | Median US |
 |---|---|---|---|---|
-| 3Y CAGR (%) | NVDA 46.73, GS 37.07, JPM 30.90 | TCS -6.58, ITC -6.57, INFY -3.96 | 10.37 | 23.29 |
-| Sharpe | JPM 0.87, JNJ 0.86, GS 0.83 | ITC -0.68, TCS -0.55, HINDUNILVR -0.49 | 0.14 | 0.53 |
+| 3Y CAGR (%) | NVDA 39.07, GS 33.87, META 27.59 | ITC -7.69, TCS -7.20, INFY -3.53 | 8.47 | 20.79 |
+| Sharpe | GS 0.97, JPM 0.93, JNJ 0.92 | ITC -0.65, TCS -0.44, HINDUNILVR -0.32 | 0.20 | 0.70 |
 | Max drawdown (%) | JNJ -14.45, JSWSTEEL -14.95, ICICIBANK -18.37 | TSLA -53.77, TCS -53.39, INFY -48.17 | -30.62 | -31.03 |
-| Annualised volatility (%) | TSLA 58.12, NVDA 50.76, META 38.80 | JNJ 18.87, SUNPHARMA 19.72, ITC 19.75 | 24.47 | 26.45 |
+| Annualised volatility (%) | TSLA 58.91, NVDA 51.87, META 39.33 | JNJ 18.98, ITC 19.61, SUNPHARMA 19.95 | 24.43 | 27.06 |
 
 Values are sorted numerically, so for max drawdown 'highest' means the shallowest.
 
-1-day change at run time: -3.36% to 5.22% (middle half -1.12% to 0.71%). Gainers: TSLA 5.22, META 3.13, JPM 1.96. Losers: BAJAJ-AUTO -3.36, HCLTECH -3.03, INFY -2.68.
+1-day change at run time: -5.53% to 5.85% (middle half -0.88% to 0.84%). Gainers: META 5.85, AXISBANK 3.05, BAJAJ-AUTO 2.20. Losers: CVX -5.53, XOM -5.26, DRREDDY -3.47.
 
-Market cap (USD): total 23743 bn, India 5.7% of it. Largest: AAPL 5210 bn, MSFT 3660 bn, NVDA 3634 bn.
+Market cap (USD): total 22176 bn, India 6.1% of it. Largest: AAPL 4921 bn, GOOGL 3305 bn, MSFT 3267 bn.
 
 | Sector | Stocks | Mean CAGR (%) | Mean Sharpe |
 |---|---|---|---|
-| Financial Services | 8 | 20.91 | 0.50 |
-| Technology | 8 | 12.04 | 0.07 |
-| Healthcare | 5 | 12.71 | 0.28 |
-| Energy | 4 | 13.37 | 0.25 |
-| Consumer Cyclical | 3 | 16.77 | 0.29 |
-| Consumer Defensive | 3 | -2.14 | -0.43 |
-| Basic Materials | 2 | 15.50 | 0.31 |
-| Communication Services | 2 | 24.89 | 0.46 |
-| Utilities | 2 | 11.21 | 0.17 |
+| Financial Services | 8 | 18.24 | 0.56 |
+| Technology | 8 | 10.39 | 0.21 |
+| Healthcare | 5 | 12.28 | 0.41 |
+| Energy | 4 | 11.75 | 0.36 |
+| Consumer Cyclical | 3 | 15.15 | 0.45 |
+| Consumer Defensive | 3 | -2.71 | -0.36 |
+| Basic Materials | 2 | 13.00 | 0.36 |
+| Communication Services | 2 | 27.32 | 0.74 |
+| Utilities | 2 | 7.22 | 0.15 |
 
 <!-- RESULTS:END -->
 
@@ -59,13 +59,13 @@ Market cap is converted to USD with the Yahoo `INR=X` rate fetched in the same r
 | Metric | Definition |
 |---|---|
 | CAGR | (last close / first close) ^ (1 / years) - 1, with years = calendar days between first and last bar / 365.25 |
-| Sharpe | (mean daily log return - Rf / 252) / std(daily log return) * sqrt(252) |
-| Annualised volatility | std(daily log return) * sqrt(252) |
+| Sharpe | (mean simple daily return - Rf_ccy / 252) / std(simple daily return) * sqrt(252), matching `Finance_KPI` |
+| Annualised volatility | std(simple daily return) * sqrt(252) |
 | Max drawdown | minimum over time of (close / running maximum close - 1) |
 | Avg volume (30d) | mean volume of the last 30 trading bars |
 | 1-day change | (current price - previous close) / previous close, from the quote snapshot at run time |
 
-Rf is one constant (its value is in the Results header), applied to both markets. A stock needs at least 63 daily bars, otherwise its metrics are left blank. Prices are the `Close` column returned by `yfinance` with default arguments.
+`Rf_ccy` is currency-matched (`6.5%` INR 10Y G-Sec proxy for NSE stocks, `4.25%` USD 10Y Treasury proxy for US stocks). A stock needs at least 63 daily bars, otherwise its metrics are left blank. Prices are split/dividend-adjusted daily closes (`auto_adjust=True`), with an automated single-day jump guard (`|log(P_t/P_{t-1})| > 0.45`) quarantining unadjusted corporate-action series.
 
 ## Dashboard
 
@@ -93,11 +93,19 @@ Rf is one constant (its value is in the Results header), applied to both markets
 ## Limitations
 
 - Hand-picked large caps of today: survivorship and selection bias. Not a market sample.
-- One risk-free rate for both markets. The intent is an Indian 10-year government bond yield; the value is an assumption, not sourced from data in this repo. For US stocks it overstates the hurdle and lowers their Sharpe.
+- Static currency risk-free proxies (`6.5%` INR, `4.25%` USD) rather than time-varying daily sovereign yield curves.
 - Local-currency returns, no FX adjustment.
-- Yahoo data can contain unadjusted corporate actions (see the demerger above). Large one-day moves should be checked, not trusted.
-- Snapshot, not live: values are as of the run, and there is no scheduled refresh.
+- Yahoo data can contain unadjusted corporate actions (see the demerger above); series with `|log(P_t/P_{t-1})| > 0.45` are automatically quarantined (`Status = quarantined_jump`) and `> 0.25` logged in `run_meta.json`.
+- Snapshot, not streaming: values are as of the run (or when `Fetch Latest Yahoo Data` is clicked in the Streamlit sidebar).
 - A 3-year window only, with no out-of-sample or statistical testing.
+
+## Claim Table
+
+| Claim | Evidence file | Caveat |
+|---|---|---|
+| Simple-return Sharpe & volatility aligned with `Finance_KPI`, using currency-matched risk-free rates (`6.5%` INR, `4.25%` USD) | `fetch_data.py`, `tests/test_heatmap.py`, `data/run_meta.json` | Local-currency returns; static sovereign yield proxies |
+| All 37 symbols (`24` India, `13` US) convert INR market caps to USD via live `INR=X` and sync every README metric from JSON | `data/heatmap_data.csv`, `data/results.json`, `build_readme.py` | Hand-picked large-cap universe (`tickers.txt`), not an index |
+| Headless default CLI (`python main.py`) chains fetch -> `results.json` -> `Readme.md`, with offline `--check` verified in CI | `main.py`, `.github/workflows/ci.yml` | Opt-in `--open-pbix` launches Power BI Desktop locally |
 
 ## Run it
 
@@ -107,20 +115,20 @@ cd Global-Equity-Market-Dashboard
 python -m venv venv
 # Linux / macOS: source venv/bin/activate | Windows (PowerShell): .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python main.py --no-pbix        # fetch data -> data/heatmap_data.csv, data/run_meta.json
-python make_results.py          # -> data/results.json
-python build_readme.py          # refresh the Results section of this file
+python main.py                  # headless default: fetch -> data/heatmap_data.csv, data/results.json, Readme.md
+python main.py --check          # offline verification (seconds)
+python -m pytest -q
 streamlit run dashboard_streamlit.py
 ```
 
-With uv, prefix each command with `uv run`. Without `--no-pbix`, `python main.py` also tries to open `dashboard.pbix` on Windows and macOS. The versions used for the run are in the Results header; the dashboard was tested with streamlit 1.67.0 and plotly 7.2.0.
+With uv, prefix each command with `uv run`. Pass `python main.py --open-pbix` on Windows or macOS to also open `dashboard.pbix` in Power BI Desktop. The versions used for the run are in the Results header; the dashboard was tested with streamlit 1.67.0 and plotly 7.2.0.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `tickers.txt` | Symbols to fetch (`.NS` = NSE); excluded symbols are commented with the reason |
-| `main.py` | Pipeline entry point (`--no-pbix` skips opening Power BI) |
+| `main.py` | Headless-by-default pipeline entry point (`--open-pbix` opens Power BI, `--check` verifies sync) |
 | `fetch_data.py` | Fetch, metrics, USD conversion, CSV and run metadata |
 | `dashboard_streamlit.py` | Streamlit dashboard |
 | `make_results.py` | Computes `data/results.json` from the CSV and run metadata |

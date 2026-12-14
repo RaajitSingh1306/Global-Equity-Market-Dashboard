@@ -37,7 +37,14 @@ HISTORY_PERIOD = "3y"
 HISTORY_INTERVAL = "1d"
 MIN_TRADING_DAYS = 63        # ~3 months minimum
 TRADING_DAYS_YEAR = 252
-RISK_FREE_RATE = 0.065       # India 10yr G-Sec proxy (annualised)
+RISK_FREE_RATE_INR = 0.065   # India 10yr G-Sec proxy (annualised)
+RISK_FREE_RATE_USD = 0.0425  # US 10yr Treasury proxy (annualised)
+RISK_FREE_BY_CURRENCY = {
+    "INR": RISK_FREE_RATE_INR,
+    "USD": RISK_FREE_RATE_USD,
+}
+CORP_ACTION_LOG_JUMP_WARN = 0.25
+CORP_ACTION_LOG_JUMP_QUARANTINE = 0.45
 VOL_WINDOW = 30              # days for avg volume
 FX_TICKER = "INR=X"          # Yahoo: INR per 1 USD
 
@@ -65,46 +72,59 @@ def load_tickers(path: Path = TICKERS_FILE) -> list[str]:
         ]
 
 
-def compute_kpis(prices: pd.Series) -> dict[str, float | None]:
+def risk_free_for_currency(currency: str | None) -> float:
+    return RISK_FREE_BY_CURRENCY.get((currency or "USD").upper(), RISK_FREE_RATE_USD)
+
+
+def detect_unadjusted_jump(prices: pd.Series) -> tuple[float, bool]:
+    """Return (max_abs_daily_log_jump, should_quarantine) to catch unadjusted splits/demergers."""
+    clean = prices.dropna()
+    if len(clean) < 2 or (clean <= 0).any():
+        return 0.0, False
+    log_jumps = np.abs(np.log(clean / clean.shift(1)).dropna())
+    max_jump = float(log_jumps.max()) if len(log_jumps) else 0.0
+    return round(max_jump, 4), bool(max_jump > CORP_ACTION_LOG_JUMP_QUARANTINE)
+
+
+def compute_kpis(prices: pd.Series, currency: str = "USD", rf_rate: float | None = None) -> dict[str, float | None]:
     """
-    Compute CAGR, Sharpe ratio, and Max Drawdown from a daily Close series.
+    Compute CAGR, simple-return Sharpe ratio, Annualised Volatility, and Max Drawdown.
 
-    Parameters
-    ----------
-    prices : pd.Series
-        Daily closing prices (any index).
-
-    Returns
-    -------
-    dict with keys CAGR (%), Sharpe, Max_Drawdown (%), Ann_Vol (%).
-    All values are rounded floats or None if data is insufficient.
+    Aligned with Finance_KPI:
+      - Simple daily returns r_t = P_t / P_{t-1} - 1
+      - Per-currency annual risk-free rate (6.5% INR, 4.25% USD) unless rf_rate overridden
     """
     prices = prices.dropna()
-    if len(prices) < MIN_TRADING_DAYS:
+    if len(prices) < MIN_TRADING_DAYS or (prices <= 0).any():
         return {"CAGR": None, "Sharpe": None, "Max_Drawdown": None, "Ann_Vol": None}
 
-    log_ret = np.log(prices / prices.shift(1)).dropna()
+    simple_ret = prices.pct_change().dropna()
+    if simple_ret.empty:
+        return {"CAGR": None, "Sharpe": None, "Max_Drawdown": None, "Ann_Vol": None}
 
-    # CAGR
+    # Calendar-year CAGR
     span = prices.index[-1] - prices.index[0]
     years = span.days / 365.25 if hasattr(span, "days") else len(prices) / TRADING_DAYS_YEAR
-    total_return = prices.iloc[-1] / prices.iloc[0]
+    if years <= 0:
+        return {"CAGR": None, "Sharpe": None, "Max_Drawdown": None, "Ann_Vol": None}
+    total_return = float(prices.iloc[-1] / prices.iloc[0])
     cagr = round((total_return ** (1.0 / years) - 1.0) * 100, 2)
 
-    # Annualised Sharpe (log-return basis)
-    daily_rf = RISK_FREE_RATE / TRADING_DAYS_YEAR
-    vol = log_ret.std()
+    # Annualised Sharpe on simple daily returns (matching Finance_KPI)
+    rf = risk_free_for_currency(currency) if rf_rate is None else float(rf_rate)
+    daily_rf = rf / TRADING_DAYS_YEAR
+    vol = float(simple_ret.std(ddof=1))
     sharpe = (
-        round((log_ret.mean() - daily_rf) / vol * np.sqrt(TRADING_DAYS_YEAR), 2)
+        round((float(simple_ret.mean()) - daily_rf) / vol * np.sqrt(TRADING_DAYS_YEAR), 2)
         if vol > 0
         else None
     )
 
-    # Max Drawdown
+    # Max Drawdown on price levels
     drawdown = (prices - prices.cummax()) / prices.cummax()
-    max_dd   = round(float(drawdown.min()) * 100, 2)
+    max_dd = round(float(drawdown.min()) * 100, 2)
 
-    ann_vol = round(float(vol) * np.sqrt(TRADING_DAYS_YEAR) * 100, 2)
+    ann_vol = round(vol * np.sqrt(TRADING_DAYS_YEAR) * 100, 2)
     return {"CAGR": cagr, "Sharpe": sharpe, "Max_Drawdown": max_dd, "Ann_Vol": ann_vol}
 
 
@@ -115,9 +135,13 @@ def _fetch_one(symbol: str) -> dict:
             ticker = yf.Ticker(symbol)
             info   = ticker.info or {}
 
-            hist   = ticker.history(period=HISTORY_PERIOD, interval=HISTORY_INTERVAL)
+            hist   = ticker.history(period=HISTORY_PERIOD, interval=HISTORY_INTERVAL, auto_adjust=True)
             prices = hist["Close"] if not hist.empty else pd.Series(dtype=float)
-            kpis   = compute_kpis(prices)
+            currency = info.get("currency") or ("INR" if symbol.endswith(".NS") else "USD")
+            max_log_jump, quarantined = detect_unadjusted_jump(prices)
+            if max_log_jump > CORP_ACTION_LOG_JUMP_WARN:
+                log.warning("%s – large single-day log move %.3f (quarantine=%s)", symbol, max_log_jump, quarantined)
+            kpis   = compute_kpis(prices, currency=currency)
 
             prev = info.get("previousClose") or (float(prices.iloc[-2]) if len(prices) >= 2 else 0)
             curr = info.get("currentPrice") or info.get("regularMarketPrice") or (float(prices.iloc[-1]) if len(prices) >= 1 else 0)
@@ -151,10 +175,11 @@ def _fetch_one(symbol: str) -> dict:
                 "Max_Drawdown": kpis["Max_Drawdown"],
                 "Ann_Vol":      kpis["Ann_Vol"],
                 "Avg_Vol_30d":  avg_vol,
-                "Currency":     info.get("currency") or ("INR" if symbol.endswith(".NS") else "USD"),
+                "Currency":     currency,
+                "MaxLogJump":   max_log_jump,
                 "HistStart":    hist.index[0].strftime("%Y-%m-%d") if not hist.empty else None,
                 "HistEnd":      hist.index[-1].strftime("%Y-%m-%d") if not hist.empty else None,
-                "Status":       "ok" if (kpis["CAGR"] is not None and curr) else "no_data",
+                "Status":       "quarantined_jump" if quarantined else ("ok" if (kpis["CAGR"] is not None and curr) else "no_data"),
             }
 
         except Exception as exc:  # noqa: BLE001
@@ -239,16 +264,25 @@ def fetch(
     ok = df["Status"].eq("ok")
     if (~ok).any():
         log.warning("No usable data for: %s", ", ".join(df.loc[~ok, "Symbol"].astype(str)))
+    jump_warnings = (
+        df.loc[pd.to_numeric(df.get("MaxLogJump"), errors="coerce") > CORP_ACTION_LOG_JUMP_WARN, "Symbol"]
+        .astype(str)
+        .tolist()
+        if "MaxLogJump" in df.columns
+        else []
+    )
     meta = {
         "run_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "hist_start_min": None if df["HistStart"].dropna().empty else str(df["HistStart"].dropna().min()),
         "hist_end_max": None if df["HistEnd"].dropna().empty else str(df["HistEnd"].dropna().max()),
         "history_period": HISTORY_PERIOD,
+        "return_basis": "simple_daily_pct_change",
         "n_symbols": int(len(df)),
         "n_ok": int(ok.sum()),
         "failed": df.loc[~ok, "Symbol"].astype(str).tolist(),
+        "jump_warnings_gt_25pct_log": jump_warnings,
         "inr_per_usd": inr_per_usd,
-        "risk_free_rate": RISK_FREE_RATE,
+        "risk_free_rate_by_currency": RISK_FREE_BY_CURRENCY,
         "versions": {
             "python": platform.python_version(),
             "pandas": pd.__version__,
