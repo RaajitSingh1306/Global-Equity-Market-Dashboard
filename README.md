@@ -1,31 +1,88 @@
-# Global Market Heatmap
+# Global Market Heatmap (Global Equity Market Dashboard)
 
-Risk-return monitor for a hand-picked set of large-cap Indian (NSE) and US stocks. It pulls prices from Yahoo Finance, computes four risk/return metrics per stock over a 3-year window, and shows them in a Streamlit dashboard (treemap, scatter, sector bars, movers, table).
+**Status:** Working   ·   **Demo:** none (local Streamlit dashboard `dashboard_streamlit.py`)
 
-Educational project, not investment advice. The results describe only the stocks in `tickers.txt` over the stated window, not the Indian or US market.
+Risk-return monitor for 37 hand-picked large-cap Indian (24 NSE) and US (13) stocks over a 3-year window (`2023-12-11` to `2026-12-11`), rendered in an interactive Streamlit dashboard. Across the tracked snapshot (`data/results.json`), **median US 3Y CAGR is 20.79% (Sharpe `0.70`) vs median India 8.47% (Sharpe `0.20`)** in local currencies.
 
-## Quick Start & Repo Layout
+> Note: Folder name is `Global Market HeatMap`; GitHub repo name is `Global-Equity-Market-Dashboard`.
+
+## Problem
+
+Retail investors and analysts comparing large-cap Indian and US equities need a single view of market-cap scale, 3-year CAGR, Sharpe, volatility, and drawdown without mixing INR and USD market caps. This project supports **cross-market screening and visualization**.
+
+## Dataset
+
+- **Source:** Yahoo Finance (`yfinance`, `auto_adjust=True`) for symbols listed in `tickers.txt`, plus `INR=X` FX rate for market-cap conversion.
+- **Size & time range:** 37 of 37 symbols (`2023-12-11` to `2026-12-11`, 3-year trailing window).
+- **Target:** Descriptive risk-return metrics (CAGR, Sharpe, Max DD, annualized volatility, 1-day change).
+- **License:** Yahoo Finance public market data terms.
+
+## Data transformations
+
+- **FX alignment:** Market caps converted to USD using `INR=X` fetched in the same run (aborts if missing).
+- **Jump guard:** Automated single-day log-return check (`|log(P_t/P_{t-1})| > 0.45`) quarantines unadjusted corporate-action series (`Status = quarantined_jump`).
+- **Metrics:** Calendar-year CAGR (`days/365.25`), currency-matched Sharpe (`6.5%` INR / `4.25%` USD), price-based max drawdown.
+
+## Data limitations
+
+- **Selection & survivorship bias:** Hand-picked today's large caps — not representative of the Indian or US market.
+- **Local-currency returns:** CAGR/Sharpe/drawdown are not FX-adjusted across INR vs USD.
+- **Unadjusted corporate actions:** `TMPV.NS` (Tata Motors demerger) is excluded in `tickers.txt` due to unadjusted Yahoo history.
+
+## Approach
+
+- **Pipeline:** `main.py` → `fetch_data.py` → `make_results.py` → `build_readme.py` → `dashboard_streamlit.py`.
+- **Why chosen:** Simple, self-contained Streamlit app with strict offline verification (`main.py --check`) and zero silent symbol failures.
+
+## System design and implementation
+
+```mermaid
+flowchart LR
+    A[tickers.txt + Yahoo Finance] --> B[fetch_data.py<br/>FX + Jump Guard + KPIs]
+    B --> C[data/heatmap_data.csv<br/>+ run_meta.json]
+    C --> D[make_results.py<br/>data/results.json]
+    D --> E[build_readme.py +<br/>dashboard_streamlit.py]
+```
+
+| Layer | Stack |
+| --- | --- |
+| Data & Metrics | Python, yfinance, pandas, numpy |
+| UI & BI | Streamlit (treemap, scatter, sector bars, table), Power BI starter (`dashboard.pbix`) |
+| Verification | pytest, GitHub Actions CI (`main.py --check`) |
+
+## Repository layout
+
+```text
+Global Market HeatMap/
+├── main.py                 # CLI entry point (--check, --open-pbix)
+├── fetch_data.py           # yfinance fetch, KPIs, jump guard, USD conversion
+├── make_results.py         # CSV + run_meta.json -> data/results.json
+├── build_readme.py         # Updates generated RESULTS block in README.md
+├── dashboard_streamlit.py  # Interactive Streamlit dashboard
+├── dashboard.pbix          # Starter Power BI matrix (requires Power BI Desktop)
+├── tickers.txt             # 37-stock NSE (.NS) and US universe
+├── data/                   # heatmap_data.csv, run_meta.json, results.json
+└── tests/                  # Offline unit & README sync tests (test_heatmap.py)
+```
+
+## How to run
 
 ```bash
+# 1. Install dependencies
 pip install -r requirements.txt
-python main.py                  # fetch data -> data/heatmap_data.csv, data/results.json, README.md
-python main.py --check          # offline sync check (no network)
-python -m pytest -q             # run unit & sync tests
+
+# 2. Offline check & tests (matches CI)
+python main.py --check
+python -m pytest -q
+
+# 3. Refresh data & launch dashboard
+python main.py
 streamlit run dashboard_streamlit.py
 ```
 
-```text
-main.py                 # CLI pipeline entry point (--check, --open-pbix)
-fetch_data.py           # yfinance fetch, KPIs, jump guard, USD conversion
-make_results.py         # aggregates CSV + run_meta.json -> data/results.json
-build_readme.py         # updates the generated Results block in README.md
-dashboard_streamlit.py  # interactive Streamlit treemap, scatter & table UI
-tickers.txt             # NSE (.NS) and US ticker universe
-data/                   # generated heatmap_data.csv, run_meta.json, results.json
-tests/test_heatmap.py   # offline unit & README sync tests
-```
+**Expected output:** `main.py --check` prints `PASS        README.md Results block matches data/results.json`.
 
-## Results (generated)
+## Results and findings
 
 <!-- RESULTS:START -->
 
@@ -60,111 +117,22 @@ Market cap (USD): total 22176 bn, India 6.1% of it. Largest: AAPL 4921 bn, GOOGL
 
 <!-- RESULTS:END -->
 
-This section is written by `build_readme.py` from `data/results.json`, which `make_results.py` computes from one run (`data/heatmap_data.csv` + `data/run_meta.json`). No number in it is typed by hand.
+**What didn't work / bugs fixed:**
+- Earlier versions mixed INR and USD market caps, computed max drawdown from compounded log returns, and silently dropped failed tickers. All three were fixed in `fetch_data.py`.
 
-How to read it:
-- CAGR, Sharpe, drawdown and volatility are in each stock's local currency (INR for NSE, USD for US). They are not FX-adjusted, so India vs US comparisons include currency effects.
-- Sector averages sit on a few stocks each (sizes in the table). They describe this list, not the sector.
-- NVDA's history contains two extreme single-day moves in Nov 2026 (one down, one up, both on roughly double the usual volume). The last close was cross-checked against Google Finance and the data was kept, so its volatility, Sharpe and drawdown reflect those days.
+## Project limitations
 
-## What it does
+- **Snapshot, not streaming:** Metrics reflect the latest `main.py` run.
+- **Starter `.pbix` file:** `dashboard.pbix` is a single basic matrix requiring Power BI Desktop.
+- **Log files present:** `run.log` and `run_out.log` sit in the repo root (recommended for cleanup).
 
-1. `main.py` (calls `fetch_data.py`) reads `tickers.txt`. For each symbol it asks Yahoo Finance, through `yfinance`, for a quote snapshot (price, previous close, market cap, currency) and 3 years of daily bars.
-2. It computes the metrics below and writes `data/heatmap_data.csv` (one row per symbol, with a `Status` column) and `data/run_meta.json` (run time, data date range, USD/INR rate, symbols that failed, library versions).
-3. `dashboard_streamlit.py` reads those two files. `make_results.py` and `build_readme.py` produce the Results section above.
+## Possible upgrades
 
-Market cap is converted to USD with the Yahoo `INR=X` rate fetched in the same run. The run aborts if that rate cannot be fetched, so the treemap never mixes rupees and dollars.
-
-## Metrics (as implemented in `fetch_data.py`)
-
-| Metric | Definition |
-|---|---|
-| CAGR | (last close / first close) ^ (1 / years) - 1, with years = calendar days between first and last bar / 365.25 |
-| Sharpe | (mean simple daily return - Rf_ccy / 252) / std(simple daily return) * sqrt(252), matching [Finance_KPI](https://github.com/RaajitSingh1306/Finance_Kpi) |
-| Annualised volatility | std(simple daily return) * sqrt(252) |
-| Max drawdown | minimum over time of (close / running maximum close - 1) |
-| Avg volume (30d) | mean volume of the last 30 trading bars |
-| 1-day change | (current price - previous close) / previous close, from the quote snapshot at run time |
-
-`Rf_ccy` is currency-matched (`6.5%` INR 10Y G-Sec proxy for NSE stocks, `4.25%` USD 10Y Treasury proxy for US stocks). A stock needs at least 63 daily bars, otherwise its metrics are left blank. Prices are split/dividend-adjusted daily closes (`auto_adjust=True`), with an automated single-day jump guard (`|log(P_t/P_{t-1})| > 0.45`) quarantining unadjusted corporate-action series.
-
-## Dashboard
-
-- Header: price-history range, run time, USD/INR rate, symbols with data.
-- Sidebar: country, sector, minimum market cap (USD billions), treemap colour (daily change, CAGR, Sharpe, max drawdown, volatility).
-- KPI row: averages over the filtered stocks (local currency), best-CAGR stock, gainers and losers count.
-- Treemap: Country > Sector > Ticker, tile area = market cap in USD. The colour scale uses the 5th to 95th percentile of the chosen metric, centred on 0 for change, CAGR and Sharpe.
-- Risk vs return scatter: x = max drawdown, y = CAGR, bubble size = Sharpe, one colour per country.
-- Sector bars: unweighted mean CAGR and mean Sharpe per sector.
-- Top movers (1-day) and a sortable table of all metrics.
-- Only rows with Status `ok` are shown.
-
-## Power BI file
-
-`dashboard.pbix` is a single page with one matrix (Sector and Ticker rows, sum of daily change %). It is a starting point, not a finished report. It has no slicers or other visuals, and its refresh source has not been verified.
-
-## Problems found and fixed
-
-- **Market cap currencies:** Indian market caps arrive in INR and were plotted next to US caps in USD, so India dominated the treemap. They are now converted to USD, and the run aborts if the rate is missing.
-- **Max drawdown:** it was computed by compounding (1 + log return), which overstates losses on volatile stocks. It is now computed on prices.
-- **CAGR years:** it used bar count / 252. It now uses calendar days / 365.25, so NSE and US trading calendars are treated the same.
-- **Silent failures:** a failed or empty ticker used to disappear. Every row now has a Status (`ok`, `no_data`, `error`, `quarantined_jump`) and the run logs which symbols had no data.
-- **Demerger:** Tata Motors demerged (around 2025-10-14). Yahoo's history for its new symbol (`TMPV.NS`) is not adjusted for that, so the demerger date appeared as a huge one-day crash and distorted every metric. The symbol is excluded in `tickers.txt`, with the reason.
-
-## Limitations
-
-- Hand-picked large caps of today: survivorship and selection bias. Not a market sample.
-- Static currency risk-free proxies (`6.5%` INR, `4.25%` USD) rather than time-varying daily sovereign yield curves.
-- Local-currency returns, no FX adjustment.
-- Yahoo data can contain unadjusted corporate actions (see the demerger above); series with `|log(P_t/P_{t-1})| > 0.45` are automatically quarantined (`Status = quarantined_jump`) and `> 0.25` logged in `run_meta.json`.
-- Snapshot, not streaming: values are as of the run (or when `Fetch Latest Yahoo Data` or `Reload Cached CSV` is clicked in the Streamlit sidebar).
-- A 3-year window only, with no out-of-sample or statistical testing.
-
-## Claim Table
-
-| Claim | Evidence file | Caveat |
-|---|---|---|
-| Simple-return Sharpe & volatility aligned with [Finance_KPI](https://github.com/RaajitSingh1306/Finance_Kpi), using currency-matched risk-free rates (`6.5%` INR, `4.25%` USD) | `fetch_data.py`, `tests/test_heatmap.py`, `data/run_meta.json` | Local-currency returns; static sovereign yield proxies |
-| All 37 symbols (`24` India, `13` US) convert INR market caps to USD via live `INR=X` and sync every README metric from JSON | `data/heatmap_data.csv`, `data/results.json`, `build_readme.py` | Hand-picked large-cap universe (`tickers.txt`), not an index |
-| Headless default CLI (`python main.py`) chains fetch -> `results.json` -> `README.md`, with offline `--check` verified in CI | `main.py`, `.github/workflows/ci.yml` | Opt-in `--open-pbix` launches Power BI Desktop locally |
-
-## Run it
-
-```bash
-git clone https://github.com/RaajitSingh1306/Global-Equity-Market-Dashboard.git
-cd Global-Equity-Market-Dashboard
-python -m venv venv
-# Linux / macOS: source venv/bin/activate | Windows (PowerShell): .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python main.py                  # headless default: fetch -> data/heatmap_data.csv, data/results.json, README.md
-python main.py --check          # offline verification (seconds)
-python -m pytest -q
-streamlit run dashboard_streamlit.py
-```
-
-With uv, prefix each command with `uv run`. Pass `python main.py --open-pbix` on Windows or macOS to also open `dashboard.pbix` in Power BI Desktop. The versions used for the run are in the Results header; the dashboard was tested with streamlit 1.67.0 and plotly 7.2.0.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `tickers.txt` | Symbols to fetch (`.NS` = NSE); excluded symbols are commented with the reason |
-| `main.py` | Headless-by-default pipeline entry point (`--open-pbix` opens Power BI, `--check` verifies sync) |
-| `fetch_data.py` | Fetch, metrics, USD conversion, CSV and run metadata |
-| `dashboard_streamlit.py` | Streamlit dashboard |
-| `make_results.py` | Computes `data/results.json` from the CSV and run metadata |
-| `build_readme.py` | Writes the Results section of this file from `data/results.json` |
-| `dashboard.pbix` | Power BI starter file (one matrix) |
-| `data/` | `heatmap_data.csv`, `run_meta.json`, `results.json` from the latest run |
-| `tests/test_heatmap.py` | 4 offline unit & sync tests (Sharpe, jump guard, CLI default, README parity) |
-| `.github/workflows/ci.yml` | GitHub Actions CI running `python main.py --check && python -m pytest -q` |
-| `fresh_clone_test.sh` | Fresh-clone verification script |
-| `requirements.txt`, `LICENSE` | Python dependencies and MIT license |
-
-## Testing & CI
-
-`tests/test_heatmap.py` runs 4 offline tests covering per-currency simple-return Sharpe parity with `Finance_KPI`, the corporate-action jump guard (`quarantined_jump`), the headless CLI default, and `build_readme.py --check` sync. Both `.github/workflows/ci.yml` and `fresh_clone_test.sh` run `python main.py --check && python -m pytest -q`.
+1. **Add FX-adjusted USD returns** for apples-to-apples India vs US comparison.
+2. **Use time-varying sovereign yield curves** instead of static `6.5%` / `4.25%` risk-free rates.
+3. **Remove committed `run.log` / `run_out.log`** and align repo/folder naming.
+4. **Deploy Streamlit app** (Community Cloud) with scheduled GitHub Actions data refresh.
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](LICENSE). Educational project, not investment advice.
