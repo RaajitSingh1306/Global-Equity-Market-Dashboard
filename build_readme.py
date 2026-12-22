@@ -1,5 +1,9 @@
-# build_readme.py - refreshes the generated Results block in README.md from data/results.json
-# Usage (project root):  python build_readme.py
+"""Refresh the generated Results block in README.md from data/results.json.
+
+Usage (project root):
+    python build_readme.py
+    python build_readme.py --check
+"""
 import json
 import sys
 from pathlib import Path
@@ -11,26 +15,32 @@ RESULTS = Path("data") / "results.json"
 
 
 def pairs(items, n=3):
-    return ", ".join("%s %.2f" % (t, v) for t, v in items[:n])
+    """Format the first n [ticker, value] pairs as a comma-separated string."""
+    return ", ".join("%s %.2f" % (ticker, val) for ticker, val in items[:n])
 
 
-def num(x):
-    return "n/a" if x is None else "%.2f" % x
+def num(value):
+    """Format a number to 2 decimal places, or 'n/a' if None."""
+    return "n/a" if value is None else "%.2f" % value
 
 
-def block(r):
-    run = r["run"]
-    u = r["universe"]
-    v = run.get("versions", {})
-    countries = ", ".join("%d %s" % (n, c) for c, n in u["by_country"].items())
-    rf_map = run.get("risk_free_rate_by_currency")
-    if isinstance(rf_map, dict):
-        rf_str = "%.1f%% INR / %.2f%% USD" % (100 * rf_map.get("INR", 0.065), 100 * rf_map.get("USD", 0.0425))
+def block(results):
+    """Render the Markdown body for the generated README Results section."""
+    run = results["run"]
+    universe = results["universe"]
+    versions = run.get("versions", {})
+    countries = ", ".join("%d %s" % (count, country) for country, count in universe["by_country"].items())
+    risk_free_map = run.get("risk_free_rate_by_currency")
+    if isinstance(risk_free_map, dict):
+        risk_free_text = "%.1f%% INR / %.2f%% USD" % (
+            100 * risk_free_map.get("INR", 0.065),
+            100 * risk_free_map.get("USD", 0.0425),
+        )
     else:
-        rf = run.get("risk_free_rate")
-        rf_str = "n/a" if rf is None else "%.1f%%" % (100 * rf)
-    out = []
-    out.append(
+        risk_free_rate = run.get("risk_free_rate")
+        risk_free_text = "n/a" if risk_free_rate is None else "%.1f%%" % (100 * risk_free_rate)
+    lines = []
+    lines.append(
         "Run %s UTC | price history %s to %s | %d of %d symbols with data (%s) | "
         "risk-free rate %s | USD/INR %s (market cap only)"
         % (
@@ -40,87 +50,102 @@ def block(r):
             run.get("n_ok", 0),
             run.get("n_symbols", 0),
             countries,
-            rf_str,
+            risk_free_text,
             num(run.get("inr_per_usd")),
         )
     )
-    out.append("")
-    out.append(
+    lines.append("")
+    lines.append(
         "Python %s, pandas %s, numpy %s, yfinance %s"
-        % (v.get("python"), v.get("pandas"), v.get("numpy"), v.get("yfinance"))
+        % (versions.get("python"), versions.get("pandas"), versions.get("numpy"), versions.get("yfinance"))
     )
     if run.get("failed"):
-        out.append("")
-        out.append("No data for: %s" % ", ".join(run["failed"]))
-    out.append("")
-    out.append("| Metric | Highest 3 | Lowest 3 | Median India | Median US |")
-    out.append("|---|---|---|---|---|")
+        lines.append("")
+        lines.append("No data for: %s" % ", ".join(run["failed"]))
+    lines.append("")
+    lines.append("| Metric | Highest 3 | Lowest 3 | Median India | Median US |")
+    lines.append("|---|---|---|---|---|")
     for key, label in [
         ("CAGR", "3Y CAGR (%)"),
         ("Sharpe", "Sharpe"),
         ("Max_Drawdown", "Max drawdown (%)"),
         ("Ann_Vol", "Annualised volatility (%)"),
     ]:
-        d = r[key]
-        bc = d["by_country"]
-        out.append(
+        metric_data = results[key]
+        by_country = metric_data["by_country"]
+        lines.append(
             "| %s | %s | %s | %s | %s |"
             % (
                 label,
-                pairs(d["highest"]),
-                pairs(d["lowest"]),
-                num(bc.get("India", {}).get("median")),
-                num(bc.get("United States", {}).get("median")),
+                pairs(metric_data["highest"]),
+                pairs(metric_data["lowest"]),
+                num(by_country.get("India", {}).get("median")),
+                num(by_country.get("United States", {}).get("median")),
             )
         )
-    out.append("")
-    out.append("Values are sorted numerically, so for max drawdown 'highest' means the shallowest.")
-    c = r["ChangePct_1d"]
-    out.append("")
-    out.append(
+    lines.append("")
+    lines.append("Values are sorted numerically, so for max drawdown 'highest' means the shallowest.")
+    change_1d = results["ChangePct_1d"]
+    lines.append("")
+    lines.append(
         "1-day change at run time: %.2f%% to %.2f%% (middle half %.2f%% to %.2f%%). Gainers: %s. Losers: %s."
-        % (c["min"], c["max"], c["q25"], c["q75"], pairs(c["gainers"], 3), pairs(c["losers"], 3))
+        % (
+            change_1d["min"],
+            change_1d["max"],
+            change_1d["q25"],
+            change_1d["q75"],
+            pairs(change_1d["gainers"], 3),
+            pairs(change_1d["losers"], 3),
+        )
     )
-    m = r["market_cap_usd"]
-    out.append("")
-    out.append(
+    market_cap = results["market_cap_usd"]
+    lines.append("")
+    lines.append(
         "Market cap (USD): total %.0f bn, India %.1f%% of it. Largest: %s."
-        % (m["total_bn"], m["india_share_pct"], ", ".join("%s %.0f bn" % (t, x) for t, x in m["largest"]))
+        % (
+            market_cap["total_bn"],
+            market_cap["india_share_pct"],
+            ", ".join("%s %.0f bn" % (ticker, cap_bn) for ticker, cap_bn in market_cap["largest"]),
+        )
     )
-    out.append("")
-    out.append("| Sector | Stocks | Mean CAGR (%) | Mean Sharpe |")
-    out.append("|---|---|---|---|")
-    for s in sorted(r["sectors"], key=lambda s: (-s["n"], s["sector"])):
-        out.append("| %s | %d | %s | %s |" % (s["sector"], s["n"], num(s["mean_cagr"]), num(s["mean_sharpe"])))
-    return "\n".join(out)
+    lines.append("")
+    lines.append("| Sector | Stocks | Mean CAGR (%) | Mean Sharpe |")
+    lines.append("|---|---|---|---|")
+    for sector_row in sorted(results["sectors"], key=lambda row: (-row["n"], row["sector"])):
+        lines.append(
+            "| %s | %d | %s | %s |"
+            % (sector_row["sector"], sector_row["n"], num(sector_row["mean_cagr"]), num(sector_row["mean_sharpe"]))
+        )
+    return "\n".join(lines)
 
 
 def main(check_only: bool = False) -> int:
+    """Update README.md Results markers from data/results.json, or verify sync when check_only=True."""
     if not README.exists() or not RESULTS.exists():
         print("MISSING     README.md or data/results.json (run python make_results.py first)")
         return 1
-    with open(README, encoding="utf-8", newline="") as fh:
-        text = fh.read()
+    with open(README, encoding="utf-8", newline="") as file_handle:
+        text = file_handle.read()
     if text.count(START) != 1 or text.count(END) != 1:
         print("MISSING     results markers in README.md (expected exactly one START and one END)")
         return 1
     eol = "\r\n" if "\r\n" in text else "\n"
-    r = json.loads(RESULTS.read_text(encoding="utf-8"))
-    body = block(r).replace("\n", eol)
+    results = json.loads(RESULTS.read_text(encoding="utf-8"))
+    body = block(results).replace("\n", eol)
     head = text[: text.index(START) + len(START)]
     tail = text[text.index(END):]
-    new = head + eol + eol + body + eol + eol + tail
+    updated_text = head + eol + eol + body + eol + eol + tail
     if check_only:
-        if new != text:
+        if updated_text != text:
             print("FAIL        README.md Results block is out of sync with data/results.json")
             return 1
         print("PASS        README.md Results block matches data/results.json")
         return 0
-    if new == text:
+    if updated_text == text:
         print("ALREADY     Results block is up to date")
         return 0
-    with open(README, "w", encoding="utf-8", newline="") as fh:
-        fh.write(new)
+    with open(README, "w", encoding="utf-8", newline="") as file_handle:
+        file_handle.write(updated_text)
     print("PATCHED     Results block in README.md")
     return 0
 

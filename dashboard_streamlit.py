@@ -11,7 +11,6 @@ Run:
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -61,7 +60,7 @@ HEATMAP_COLORS = [
     [1.00, "#27ae60"],
 ]
 BAR_COLOR_SCALE = ["#c0392b", "#f39c12", "#27ae60"]
-REV_COLORS = [[round(1 - p, 2), c] for p, c in HEATMAP_COLORS[::-1]]
+REV_COLORS = [[round(1 - pos, 2), color] for pos, color in HEATMAP_COLORS[::-1]]
 # label: (column, diverging around 0, higher is worse, text suffix)
 METRICS = {
     "Daily change %": ("ChangePct", True, False, "%"),
@@ -79,6 +78,7 @@ GRID_COLOR      = "rgba(128,128,128,0.15)"
 
 @st.cache_data(ttl=300)
 def load_data() -> pd.DataFrame:
+    """Load and preprocess heatmap_data.csv, keeping only rows with Status == 'ok'."""
     if not DATA_PATH.exists():
         return pd.DataFrame()
     df = pd.read_csv(DATA_PATH)
@@ -93,16 +93,17 @@ def load_data() -> pd.DataFrame:
 
 @st.cache_data(ttl=300)
 def load_meta_line() -> str:
-    p = DATA_PATH.with_name("run_meta.json")
-    if not p.exists():
+    """Format a one-line summary string from data/run_meta.json for the header."""
+    meta_path = DATA_PATH.with_name("run_meta.json")
+    if not meta_path.exists():
         return "No run_meta.json - data date range unknown. Run python main.py."
-    m = json.loads(p.read_text(encoding="utf-8"))
-    fx = m.get("inr_per_usd")
-    fx_txt = (" | USD/INR %.2f" % fx) if fx else ""
+    run_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    fx_rate = run_meta.get("inr_per_usd")
+    fx_text = (" | USD/INR %.2f" % fx_rate) if fx_rate else ""
     return "Price history %s to %s | run %s UTC%s | %d of %d tickers with data" % (
-        m.get("hist_start_min"), m.get("hist_end_max"),
-        str(m.get("run_utc", ""))[:16].replace("T", " "), fx_txt,
-        m.get("n_ok", 0), m.get("n_symbols", 0),
+        run_meta.get("hist_start_min"), run_meta.get("hist_end_max"),
+        str(run_meta.get("run_utc", ""))[:16].replace("T", " "), fx_text,
+        run_meta.get("n_ok", 0), run_meta.get("n_symbols", 0),
     )
 
 
@@ -143,15 +144,15 @@ min_mcap    = st.sidebar.slider(
 color_metric = st.sidebar.selectbox("Treemap colour", list(METRICS), key="metric")
 st.sidebar.caption("CAGR, Sharpe, drawdown and volatility are in local currency. Market cap is in USD.")
 
-fdf = df.copy()
+filtered_df = df.copy()
 if sel_country != "All":
-    fdf = fdf[fdf["Country"] == sel_country]
+    filtered_df = filtered_df[filtered_df["Country"] == sel_country]
 if sel_sectors:
-    fdf = fdf[fdf["Sector"].isin(sel_sectors)]
+    filtered_df = filtered_df[filtered_df["Sector"].isin(sel_sectors)]
 if min_mcap > 0:
-    fdf = fdf[fdf["MarketCapB"] >= min_mcap]
+    filtered_df = filtered_df[filtered_df["MarketCapB"] >= min_mcap]
 
-st.sidebar.markdown(f"**{len(fdf)} stocks** selected")
+st.sidebar.markdown(f"**{len(filtered_df)} stocks** selected")
 
 if st.sidebar.button("🔄 Reload Cached CSV"):
     st.cache_data.clear()
@@ -174,28 +175,28 @@ if st.sidebar.button("🌐 Fetch Latest Yahoo Data"):
 # KPI row
 # ---------------------------------------------------------------------------
 st.divider()
-k1, k2, k3, k4, k5 = st.columns(5)
+kpi_col1, kpi_col2, kpi_col3, kpi_col4, kpi_col5 = st.columns(5)
 
-valid_cagr   = fdf["CAGR"].dropna()
-valid_sharpe = fdf["Sharpe"].dropna()
-valid_dd     = fdf["Max_Drawdown"].dropna()
+valid_cagr     = filtered_df["CAGR"].dropna()
+valid_sharpe   = filtered_df["Sharpe"].dropna()
+valid_drawdown = filtered_df["Max_Drawdown"].dropna()
 
-with k1:
+with kpi_col1:
     st.metric("Avg CAGR (3yr)", f"{valid_cagr.mean():.1f}%" if len(valid_cagr) else "—")
-with k2:
+with kpi_col2:
     st.metric("Avg Sharpe", f"{valid_sharpe.mean():.2f}" if len(valid_sharpe) else "—")
-with k3:
-    st.metric("Avg Max Drawdown", f"{valid_dd.mean():.1f}%" if len(valid_dd) else "—")
-with k4:
+with kpi_col3:
+    st.metric("Avg Max Drawdown", f"{valid_drawdown.mean():.1f}%" if len(valid_drawdown) else "—")
+with kpi_col4:
     if len(valid_cagr):
-        best_idx = fdf["CAGR"].idxmax()
-        best_label = f"{fdf.loc[best_idx, 'Ticker']}  ({fdf.loc[best_idx, 'CAGR']:.1f}%)"
+        best_idx = filtered_df["CAGR"].idxmax()
+        best_label = f"{filtered_df.loc[best_idx, 'Ticker']}  ({filtered_df.loc[best_idx, 'CAGR']:.1f}%)"
     else:
         best_label = "—"
     st.metric("Top CAGR Stock", best_label)
-with k5:
-    gainers = int((fdf["ChangePct"] > 0).sum())
-    losers  = int((fdf["ChangePct"] < 0).sum())
+with kpi_col5:
+    gainers = int((filtered_df["ChangePct"] > 0).sum())
+    losers  = int((filtered_df["ChangePct"] < 0).sum())
     st.metric("Gainers / Losers", f"{gainers} / {losers}")
 
 st.divider()
@@ -210,19 +211,19 @@ with col_left:
     st.subheader("Sector Heatmap")
     st.caption("Tile size = Market Cap (USD)  ·  Colour = " + color_metric)
 
-    mcol, diverging, higher_worse, msuffix = METRICS[color_metric]
-    hm_df = fdf.dropna(subset=["MarketCapB", mcol, "Sector"]).assign(ColorVal=lambda x: x[mcol])
-    if hm_df.empty:
+    metric_col, diverging, higher_worse, metric_suffix = METRICS[color_metric]
+    heatmap_df = filtered_df.dropna(subset=["MarketCapB", metric_col, "Sector"]).assign(ColorVal=lambda frame: frame[metric_col])
+    if heatmap_df.empty:
         st.info("No data for treemap with current filters.")
     else:
-        lo, hi = (float(v) for v in np.percentile(hm_df[mcol], [5, 95]))
+        low_pct, high_pct = (float(val) for val in np.percentile(heatmap_df[metric_col], [5, 95]))
         if diverging:
-            bound = max(abs(lo), abs(hi), 1e-9)
+            bound = max(abs(low_pct), abs(high_pct), 1e-9)
             color_range = [-bound, bound]
         else:
-            color_range = [lo, hi if hi > lo else lo + 1e-9]
+            color_range = [low_pct, high_pct if high_pct > low_pct else low_pct + 1e-9]
         fig_tree = px.treemap(
-            hm_df,
+            heatmap_df,
             path=[px.Constant("Market"), "Country", "Sector", "Ticker"],
             values="MarketCapB",
             color="ColorVal",
@@ -241,7 +242,7 @@ with col_left:
                 "Sharpe: %{customdata[5]:.2f}"
                 "<extra></extra>"
             ),
-            texttemplate="<b>%{label}</b><br>%{customdata[6]:+.1f}" + msuffix,
+            texttemplate="<b>%{label}</b><br>%{customdata[6]:+.1f}" + metric_suffix,
         )
         fig_tree.update_layout(
             margin=dict(t=0, l=0, r=0, b=0),
@@ -257,36 +258,36 @@ with col_right:
     st.subheader("Risk vs Return")
     st.caption("X = Max Drawdown  ·  Y = CAGR  ·  Bubble = Sharpe")
 
-    sc_df = fdf.dropna(subset=["Max_Drawdown", "CAGR", "Sharpe"])
-    if sc_df.empty:
+    scatter_df = filtered_df.dropna(subset=["Max_Drawdown", "CAGR", "Sharpe"])
+    if scatter_df.empty:
         st.info("No KPI data yet — run the pipeline to compute CAGR / Sharpe / MaxDD.")
     else:
-        sharpe_range = sc_df["Sharpe"].max() - sc_df["Sharpe"].min() + 1e-9
-        sharpe_norm  = (sc_df["Sharpe"] - sc_df["Sharpe"].min()) / sharpe_range
+        sharpe_range = scatter_df["Sharpe"].max() - scatter_df["Sharpe"].min() + 1e-9
+        sharpe_norm  = (scatter_df["Sharpe"] - scatter_df["Sharpe"].min()) / sharpe_range
         bubble_size  = 8 + sharpe_norm * 32
 
-        fig_sc = go.Figure()
-        fig_sc.add_shape(
+        fig_scatter = go.Figure()
+        fig_scatter.add_shape(
             type="rect",
-            x0=sc_df["Max_Drawdown"].min() - 2,
-            x1=sc_df["Max_Drawdown"].mean(),
-            y0=sc_df["CAGR"].mean(),
-            y1=sc_df["CAGR"].max() + 5,
+            x0=scatter_df["Max_Drawdown"].min() - 2,
+            x1=scatter_df["Max_Drawdown"].mean(),
+            y0=scatter_df["CAGR"].mean(),
+            y1=scatter_df["CAGR"].max() + 5,
             fillcolor="rgba(39,174,96,0.07)",
             line_width=0,
         )
-        fig_sc.add_hline(y=sc_df["CAGR"].mean(), line_dash="dot", line_color="gray", line_width=0.8)
-        fig_sc.add_vline(x=sc_df["Max_Drawdown"].mean(), line_dash="dot", line_color="gray", line_width=0.8)
+        fig_scatter.add_hline(y=scatter_df["CAGR"].mean(), line_dash="dot", line_color="gray", line_width=0.8)
+        fig_scatter.add_vline(x=scatter_df["Max_Drawdown"].mean(), line_dash="dot", line_color="gray", line_width=0.8)
 
-        for country, grp in sc_df.groupby("Country"):
-            idx = grp.index
-            fig_sc.add_trace(
+        for country, country_group in scatter_df.groupby("Country"):
+            idx = country_group.index
+            fig_scatter.add_trace(
                 go.Scatter(
-                    x=grp["Max_Drawdown"],
-                    y=grp["CAGR"],
+                    x=country_group["Max_Drawdown"],
+                    y=country_group["CAGR"],
                     mode="markers+text",
                     name=str(country),
-                    text=grp["Ticker"],
+                    text=country_group["Ticker"],
                     textposition="top center",
                     textfont=dict(size=9),
                     marker=dict(
@@ -294,7 +295,7 @@ with col_right:
                         opacity=0.82,
                         line=dict(width=1, color="rgba(255,255,255,0.3)"),
                     ),
-                    customdata=grp[["Ticker", "Sector", "CAGR", "Sharpe", "Max_Drawdown"]].values,
+                    customdata=country_group[["Ticker", "Sector", "CAGR", "Sharpe", "Max_Drawdown"]].values,
                     hovertemplate=(
                         "<b>%{customdata[0]}</b><br>"
                         "%{customdata[1]}<br>"
@@ -306,7 +307,7 @@ with col_right:
                 )
             )
 
-        fig_sc.update_layout(
+        fig_scatter.update_layout(
             xaxis_title="Max Drawdown (%)",
             yaxis_title="CAGR 3yr (%)",
             height=460,
@@ -315,16 +316,16 @@ with col_right:
             paper_bgcolor=TRANSPARENT,
             plot_bgcolor=TRANSPARENT,
         )
-        fig_sc.update_xaxes(showgrid=True, gridcolor=GRID_COLOR)
-        fig_sc.update_yaxes(showgrid=True, gridcolor=GRID_COLOR)
-        st.plotly_chart(fig_sc, width="stretch")
+        fig_scatter.update_xaxes(showgrid=True, gridcolor=GRID_COLOR)
+        fig_scatter.update_yaxes(showgrid=True, gridcolor=GRID_COLOR)
+        st.plotly_chart(fig_scatter, width="stretch")
 
 st.divider()
 
 # ---------------------------------------------------------------------------
 # Sector bar charts
 # ---------------------------------------------------------------------------
-col_b1, col_b2 = st.columns(2, gap="large")
+bar_col_left, bar_col_right = st.columns(2, gap="large")
 
 
 def _horizontal_bar(df_in: pd.DataFrame, x_col: str, title: str, x_label: str) -> None:
@@ -356,13 +357,13 @@ def _horizontal_bar(df_in: pd.DataFrame, x_col: str, title: str, x_label: str) -
     st.plotly_chart(fig, width="stretch")
 
 
-with col_b1:
+with bar_col_left:
     st.subheader("Avg CAGR by Sector")
-    _horizontal_bar(fdf, "CAGR", "Avg CAGR by Sector", "Avg CAGR (%)")
+    _horizontal_bar(filtered_df, "CAGR", "Avg CAGR by Sector", "Avg CAGR (%)")
 
-with col_b2:
+with bar_col_right:
     st.subheader("Avg Sharpe by Sector")
-    _horizontal_bar(fdf, "Sharpe", "Avg Sharpe by Sector", "Avg Sharpe Ratio")
+    _horizontal_bar(filtered_df, "Sharpe", "Avg Sharpe by Sector", "Avg Sharpe Ratio")
 
 st.divider()
 
@@ -370,15 +371,15 @@ st.divider()
 # Data table
 # ---------------------------------------------------------------------------
 st.subheader("Top Movers (1-day)")
-mv = fdf.dropna(subset=["ChangePct"])
-mv_cols = ["Ticker", "Country", "ChangePct"]
-col_g, col_l = st.columns(2, gap="large")
-with col_g:
+movers_df = filtered_df.dropna(subset=["ChangePct"])
+mover_cols = ["Ticker", "Country", "ChangePct"]
+gainers_col, losers_col = st.columns(2, gap="large")
+with gainers_col:
     st.caption("Gainers")
-    st.dataframe(mv.nlargest(5, "ChangePct")[mv_cols].reset_index(drop=True), hide_index=True)
-with col_l:
+    st.dataframe(movers_df.nlargest(5, "ChangePct")[mover_cols].reset_index(drop=True), hide_index=True)
+with losers_col:
     st.caption("Losers")
-    st.dataframe(mv.nsmallest(5, "ChangePct")[mv_cols].reset_index(drop=True), hide_index=True)
+    st.dataframe(movers_df.nsmallest(5, "ChangePct")[mover_cols].reset_index(drop=True), hide_index=True)
 
 st.divider()
 
@@ -389,16 +390,16 @@ DISPLAY_COLS = [
     "Currency", "CurrentPrice", "ChangePct", "MarketCapB",
     "CAGR", "Sharpe", "Max_Drawdown", "Ann_Vol", "Avg_Vol_30d",
 ]
-show_cols = [c for c in DISPLAY_COLS if c in fdf.columns]
+show_cols = [col for col in DISPLAY_COLS if col in filtered_df.columns]
 table_df  = (
-    fdf[show_cols]
+    filtered_df[show_cols]
     .copy()
     .rename(columns={"MarketCapB": "MktCap (B USD)"})
     .sort_values("CAGR", ascending=False)
     .reset_index(drop=True)
 )
 
-fmt = {
+column_formats = {
     "CurrentPrice": "{:.2f}",
     "ChangePct":    "{:+.2f}%",
     "MktCap (B USD)": "{:.1f}",
@@ -407,16 +408,16 @@ fmt = {
     "Max_Drawdown":"{:.1f}%",
     "Ann_Vol":     "{:.1f}%",
 }
-active_fmt = {k: v for k, v in fmt.items() if k in table_df.columns}
+active_fmt = {col: fmt_str for col, fmt_str in column_formats.items() if col in table_df.columns}
 
 styled = (
     table_df.style
     .format(active_fmt, na_rep="—")
-    .background_gradient(subset=[c for c in ["CAGR"] if c in table_df.columns],
+    .background_gradient(subset=[col for col in ["CAGR"] if col in table_df.columns],
                          cmap="RdYlGn", vmin=-10, vmax=40)
-    .background_gradient(subset=[c for c in ["Sharpe"] if c in table_df.columns],
+    .background_gradient(subset=[col for col in ["Sharpe"] if col in table_df.columns],
                          cmap="RdYlGn", vmin=-0.5, vmax=2)
-    .background_gradient(subset=[c for c in ["ChangePct"] if c in table_df.columns],
+    .background_gradient(subset=[col for col in ["ChangePct"] if col in table_df.columns],
                          cmap="RdYlGn", vmin=-5, vmax=5)
 )
 

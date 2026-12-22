@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import platform
 import time
 from datetime import datetime, timezone
@@ -64,15 +63,16 @@ log = logging.getLogger(__name__)
 
 def load_tickers(path: Path = TICKERS_FILE) -> list[str]:
     """Read ticker symbols from a plain-text file, skipping comments and blanks."""
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as file_handle:
         return [
             line.strip()
-            for line in fh
+            for line in file_handle
             if line.strip() and not line.startswith("#")
         ]
 
 
 def risk_free_for_currency(currency: str | None) -> float:
+    """Return the configured annual risk-free rate for the given currency code."""
     return RISK_FREE_BY_CURRENCY.get((currency or "USD").upper(), RISK_FREE_RATE_USD)
 
 
@@ -98,8 +98,8 @@ def compute_kpis(prices: pd.Series, currency: str = "USD", rf_rate: float | None
     if len(prices) < MIN_TRADING_DAYS or (prices <= 0).any():
         return {"CAGR": None, "Sharpe": None, "Max_Drawdown": None, "Ann_Vol": None}
 
-    simple_ret = prices.pct_change().dropna()
-    if simple_ret.empty:
+    simple_returns = prices.pct_change().dropna()
+    if simple_returns.empty:
         return {"CAGR": None, "Sharpe": None, "Max_Drawdown": None, "Ann_Vol": None}
 
     # Calendar-year CAGR
@@ -111,21 +111,21 @@ def compute_kpis(prices: pd.Series, currency: str = "USD", rf_rate: float | None
     cagr = round((total_return ** (1.0 / years) - 1.0) * 100, 2)
 
     # Annualised Sharpe on simple daily returns (matching Finance_KPI)
-    rf = risk_free_for_currency(currency) if rf_rate is None else float(rf_rate)
-    daily_rf = rf / TRADING_DAYS_YEAR
-    vol = float(simple_ret.std(ddof=1))
+    risk_free_rate = risk_free_for_currency(currency) if rf_rate is None else float(rf_rate)
+    daily_rf = risk_free_rate / TRADING_DAYS_YEAR
+    daily_vol = float(simple_returns.std(ddof=1))
     sharpe = (
-        round((float(simple_ret.mean()) - daily_rf) / vol * np.sqrt(TRADING_DAYS_YEAR), 2)
-        if vol > 0
+        round((float(simple_returns.mean()) - daily_rf) / daily_vol * np.sqrt(TRADING_DAYS_YEAR), 2)
+        if daily_vol > 0
         else None
     )
 
     # Max Drawdown on price levels
     drawdown = (prices - prices.cummax()) / prices.cummax()
-    max_dd = round(float(drawdown.min()) * 100, 2)
+    max_drawdown = round(float(drawdown.min()) * 100, 2)
 
-    ann_vol = round(vol * np.sqrt(TRADING_DAYS_YEAR) * 100, 2)
-    return {"CAGR": cagr, "Sharpe": sharpe, "Max_Drawdown": max_dd, "Ann_Vol": ann_vol}
+    annualized_vol = round(daily_vol * np.sqrt(TRADING_DAYS_YEAR) * 100, 2)
+    return {"CAGR": cagr, "Sharpe": sharpe, "Max_Drawdown": max_drawdown, "Ann_Vol": annualized_vol}
 
 
 def _fetch_one(symbol: str) -> dict:
@@ -143,9 +143,9 @@ def _fetch_one(symbol: str) -> dict:
                 log.warning("%s – large single-day log move %.3f (quarantine=%s)", symbol, max_log_jump, quarantined)
             kpis   = compute_kpis(prices, currency=currency)
 
-            prev = info.get("previousClose") or (float(prices.iloc[-2]) if len(prices) >= 2 else 0)
-            curr = info.get("currentPrice") or info.get("regularMarketPrice") or (float(prices.iloc[-1]) if len(prices) >= 1 else 0)
-            chg  = round((curr - prev) / prev * 100, 2) if prev else None
+            prev_close = info.get("previousClose") or (float(prices.iloc[-2]) if len(prices) >= 2 else 0)
+            current_price = info.get("currentPrice") or info.get("regularMarketPrice") or (float(prices.iloc[-1]) if len(prices) >= 1 else 0)
+            change_pct = round((current_price - prev_close) / prev_close * 100, 2) if prev_close else None
 
             avg_vol: int | None = None
             if "Volume" in hist.columns and len(hist) >= VOL_WINDOW:
@@ -168,8 +168,8 @@ def _fetch_one(symbol: str) -> dict:
                 "Industry":     info.get("industry") or "Unknown",
                 "Country":      country,
                 "MarketCap":    info.get("marketCap"),
-                "CurrentPrice": round(float(curr), 2) if curr else None,
-                "ChangePct":    chg,
+                "CurrentPrice": round(float(current_price), 2) if current_price else None,
+                "ChangePct":    change_pct,
                 "CAGR":         kpis["CAGR"],
                 "Sharpe":       kpis["Sharpe"],
                 "Max_Drawdown": kpis["Max_Drawdown"],
@@ -179,7 +179,7 @@ def _fetch_one(symbol: str) -> dict:
                 "MaxLogJump":   max_log_jump,
                 "HistStart":    hist.index[0].strftime("%Y-%m-%d") if not hist.empty else None,
                 "HistEnd":      hist.index[-1].strftime("%Y-%m-%d") if not hist.empty else None,
-                "Status":       "quarantined_jump" if quarantined else ("ok" if (kpis["CAGR"] is not None and curr) else "no_data"),
+                "Status":       "quarantined_jump" if quarantined else ("ok" if (kpis["CAGR"] is not None and current_price) else "no_data"),
             }
 
         except Exception as exc:  # noqa: BLE001
@@ -243,12 +243,12 @@ def fetch(
         log.info("Fetching %-20s …", symbol)
         row = _fetch_one(symbol)
         rows.append(row)
-        kpis_str = (
+        kpis_summary = (
             f"CAGR={row.get('CAGR')}%  "
             f"Sharpe={row.get('Sharpe')}  "
             f"MaxDD={row.get('Max_Drawdown')}%"
         )
-        log.info("  [%s] %s", row.get("Status"), kpis_str)
+        log.info("  [%s] %s", row.get("Status"), kpis_summary)
 
     df = pd.DataFrame(rows)
     for col in ("MarketCap", "HistStart", "HistEnd", "Status", "Currency"):
@@ -261,9 +261,9 @@ def fetch(
     df["MarketCapUSD"] = pd.to_numeric(df["MarketCap"], errors="coerce") * df["Currency"].map(to_usd)
     df.to_csv(output_path, index=False)
 
-    ok = df["Status"].eq("ok")
-    if (~ok).any():
-        log.warning("No usable data for: %s", ", ".join(df.loc[~ok, "Symbol"].astype(str)))
+    ok_mask = df["Status"].eq("ok")
+    if (~ok_mask).any():
+        log.warning("No usable data for: %s", ", ".join(df.loc[~ok_mask, "Symbol"].astype(str)))
     jump_warnings = (
         df.loc[pd.to_numeric(df.get("MaxLogJump"), errors="coerce") > CORP_ACTION_LOG_JUMP_WARN, "Symbol"]
         .astype(str)
@@ -271,15 +271,15 @@ def fetch(
         if "MaxLogJump" in df.columns
         else []
     )
-    meta = {
+    run_meta = {
         "run_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "hist_start_min": None if df["HistStart"].dropna().empty else str(df["HistStart"].dropna().min()),
         "hist_end_max": None if df["HistEnd"].dropna().empty else str(df["HistEnd"].dropna().max()),
         "history_period": HISTORY_PERIOD,
         "return_basis": "simple_daily_pct_change",
         "n_symbols": int(len(df)),
-        "n_ok": int(ok.sum()),
-        "failed": df.loc[~ok, "Symbol"].astype(str).tolist(),
+        "n_ok": int(ok_mask.sum()),
+        "failed": df.loc[~ok_mask, "Symbol"].astype(str).tolist(),
         "jump_warnings_gt_25pct_log": jump_warnings,
         "inr_per_usd": inr_per_usd,
         "risk_free_rate_by_currency": RISK_FREE_BY_CURRENCY,
@@ -290,8 +290,8 @@ def fetch(
             "yfinance": getattr(yf, "__version__", "unknown"),
         },
     }
-    with open(Path(output_path).with_name("run_meta.json"), "w", encoding="utf-8") as fh:
-        json.dump(meta, fh, indent=2)
+    with open(Path(output_path).with_name("run_meta.json"), "w", encoding="utf-8") as file_handle:
+        json.dump(run_meta, file_handle, indent=2)
     log.info("Saved %d rows → %s", len(df), output_path)
     return df
 
@@ -303,6 +303,6 @@ def fetch(
 if __name__ == "__main__":
     result = fetch()
     preview_cols = ["Ticker", "Sector", "CAGR", "Sharpe", "Max_Drawdown", "ChangePct"]
-    available = [c for c in preview_cols if c in result.columns]
+    available = [col for col in preview_cols if col in result.columns]
     print("\n── Preview ─────────────────────────────────────────────────")
     print(result[available].to_string(index=False))

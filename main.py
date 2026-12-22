@@ -48,6 +48,7 @@ def open_pbix(path: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments for the Global Market Heatmap pipeline."""
     parser = argparse.ArgumentParser(
         description="P4 Global Market Heatmap — headless data & README pipeline"
     )
@@ -70,6 +71,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Run the data fetch, results aggregation, and README sync pipeline."""
     args = parse_args()
     if args.check:
         return build_readme.main(check_only=True)
@@ -85,9 +87,9 @@ def main() -> int:
     make_results.main()
 
     log.info("[3/3] Refreshing README.md Results section …")
-    rc = build_readme.main(check_only=False)
-    if rc != 0:
-        return rc
+    exit_code = build_readme.main(check_only=False)
+    if exit_code != 0:
+        return exit_code
 
     if args.open_pbix:
         log.info("Opening Power BI dashboard …")

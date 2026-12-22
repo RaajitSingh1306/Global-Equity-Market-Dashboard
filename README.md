@@ -4,6 +4,27 @@ Risk-return monitor for a hand-picked set of large-cap Indian (NSE) and US stock
 
 Educational project, not investment advice. The results describe only the stocks in `tickers.txt` over the stated window, not the Indian or US market.
 
+## Quick Start & Repo Layout
+
+```bash
+pip install -r requirements.txt
+python main.py                  # fetch data -> data/heatmap_data.csv, data/results.json, README.md
+python main.py --check          # offline sync check (no network)
+python -m pytest -q             # run unit & sync tests
+streamlit run dashboard_streamlit.py
+```
+
+```text
+main.py                 # CLI pipeline entry point (--check, --open-pbix)
+fetch_data.py           # yfinance fetch, KPIs, jump guard, USD conversion
+make_results.py         # aggregates CSV + run_meta.json -> data/results.json
+build_readme.py         # updates the generated Results block in README.md
+dashboard_streamlit.py  # interactive Streamlit treemap, scatter & table UI
+tickers.txt             # NSE (.NS) and US ticker universe
+data/                   # generated heatmap_data.csv, run_meta.json, results.json
+tests/test_heatmap.py   # offline unit & README sync tests
+```
+
 ## Results (generated)
 
 <!-- RESULTS:START -->
