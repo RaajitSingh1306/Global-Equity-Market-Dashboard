@@ -1,6 +1,6 @@
 # Global Market Heatmap (Global Equity Market Dashboard)
 
-**Status:** Working   ·   **Demo:** none (local Streamlit dashboard `dashboard_streamlit.py`)
+**Status:** Working   ·   **Demo:** none (local Streamlit dashboard `dashboard_streamlit.py`)   ·   **Repo:** [GitHub](https://github.com/RaajitSingh1306/Global-Equity-Market-Dashboard)
 
 Risk-return monitor for 37 hand-picked large-cap Indian (24 NSE) and US (13) stocks over a 3-year window (`2023-12-11` to `2026-12-11`), rendered in an interactive Streamlit dashboard. Across the tracked snapshot (`data/results.json`), **median US 3Y CAGR is 20.79% (Sharpe `0.70`) vs median India 8.47% (Sharpe `0.20`)** in local currencies.
 
