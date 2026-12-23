@@ -146,7 +146,7 @@ def main(check_only: bool = False) -> int:
         return 0
     with open(README, "w", encoding="utf-8", newline="") as file_handle:
         file_handle.write(updated_text)
-    print("PATCHED     Results block in README.md")
+    print("UPDATED     Results block in README.md")
     return 0
 
 
