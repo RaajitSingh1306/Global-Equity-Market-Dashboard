@@ -5,7 +5,6 @@ Pipeline entry point for P4: Global Equity Market Dashboard.
 
 Usage:
     python main.py              # headless default: fetch data + regenerate results.json & README.md
-    python main.py --open-pbix  # also open dashboard.pbix in Power BI Desktop
     python main.py --check      # offline check that data/results.json & README.md are in sync
 """
 
@@ -13,10 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
-import subprocess
 import sys
-from pathlib import Path
 
 import build_readme
 from fetch_data import fetch
@@ -29,38 +25,11 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-PBIX_PATH = Path("dashboard.pbix")
-
-
-def open_pbix(path: Path) -> None:
-    """Open a .pbix file with the OS default handler (Power BI Desktop)."""
-    if not path.exists():
-        log.warning("dashboard.pbix not found at %s", path.resolve())
-        log.warning("Open Power BI manually and load data/heatmap_data.csv")
-        return
-
-    if sys.platform == "win32":
-        os.startfile(str(path))
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        log.info("Linux detected — open %s manually in Power BI Desktop.", path)
-
 
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments for the Global Market Heatmap pipeline."""
     parser = argparse.ArgumentParser(
         description="P4 Global Market Heatmap — headless data & README pipeline"
-    )
-    parser.add_argument(
-        "--open-pbix",
-        action="store_true",
-        help="Open Power BI Desktop after data fetch (off by default for headless/CI safety).",
-    )
-    parser.add_argument(
-        "--no-pbix",
-        action="store_true",
-        help="Deprecated no-op flag retained for backwards compatibility (headless is now default).",
     )
     parser.add_argument(
         "--check",
@@ -90,10 +59,6 @@ def main() -> int:
     exit_code = build_readme.main(check_only=False)
     if exit_code != 0:
         return exit_code
-
-    if args.open_pbix:
-        log.info("Opening Power BI dashboard …")
-        open_pbix(PBIX_PATH)
 
     log.info("Pipeline complete. CSV, results.json, and README.md updated.")
     return 0

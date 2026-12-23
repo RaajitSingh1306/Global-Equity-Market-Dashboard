@@ -62,7 +62,7 @@ def test_short_series_and_corporate_action_jump_guard():
 def test_headless_default_in_cli(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["main.py"])
     args = cli_main.parse_args()
-    assert args.open_pbix is False
+    assert args.check is False
 
 
 def test_saved_artifacts_and_readme_sync():

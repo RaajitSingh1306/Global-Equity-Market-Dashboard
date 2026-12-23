@@ -20,7 +20,7 @@ Retail investors and analysts comparing large-cap Indian and US equities need a 
 ## Data transformations
 
 - **FX alignment:** Market caps converted to USD using `INR=X` fetched in the same run (aborts if missing).
-- **Jump guard:** Automated single-day log-return check (`|log(P_t/P_{t-1})| > 0.45`) quarantines unadjusted corporate-action series (`Status = quarantined_jump`).
+- **Jump guard:** Automated single-day log-return check (`|log(P_t/P_{t-1})| > 0.45`) quarantines unadjusted corporate-action series (`Status = quarantined_jump`). Warning threshold (`> 0.25`) flags `NVDA` (`0.2737` on `2026-11-23`, `$125.33 -> $164.79` adj. close, `+31.48%`); cross-checked against secondary sources (`2026-11-20` close `$125.53` -> `2026-11-23` close `$165.05`, same `0.2737` log move), confirming a real move rather than a data error.
 - **Metrics:** Calendar-year CAGR (`days/365.25`), currency-matched Sharpe (`6.5%` INR / `4.25%` USD), price-based max drawdown.
 
 ## Data limitations
@@ -47,19 +47,18 @@ flowchart LR
 | Layer | Stack |
 | --- | --- |
 | Data & Metrics | Python, yfinance, pandas, numpy |
-| UI & BI | Streamlit (treemap, scatter, sector bars, table), Power BI starter (`dashboard.pbix`) |
+| UI & BI | Streamlit (treemap, scatter, sector bars, table) |
 | Verification | pytest, GitHub Actions CI (`main.py --check`) |
 
 ## Repository layout
 
 ```text
 Global Market HeatMap/
-├── main.py                 # CLI entry point (--check, --open-pbix)
+├── main.py                 # CLI entry point (--check)
 ├── fetch_data.py           # yfinance fetch, KPIs, jump guard, USD conversion
 ├── make_results.py         # CSV + run_meta.json -> data/results.json
 ├── build_readme.py         # Updates generated RESULTS block in README.md
 ├── dashboard_streamlit.py  # Interactive Streamlit dashboard
-├── dashboard.pbix          # Starter Power BI matrix (requires Power BI Desktop)
 ├── tickers.txt             # 37-stock NSE (.NS) and US universe
 ├── data/                   # heatmap_data.csv, run_meta.json, results.json
 └── tests/                  # Offline unit & README sync tests (test_heatmap.py)
@@ -123,7 +122,6 @@ Market cap (USD): total 22176 bn, India 6.1% of it. Largest: AAPL 4921 bn, GOOGL
 ## Project limitations
 
 - **Snapshot, not streaming:** Metrics reflect the latest `main.py` run.
-- **Starter `.pbix` file:** `dashboard.pbix` is a single basic matrix requiring Power BI Desktop.
 - **Log files present:** `run.log` and `run_out.log` sit in the repo root (recommended for cleanup).
 
 ## Possible upgrades
